@@ -66,6 +66,8 @@
 
 !examples/
 !examples/example.yaml
+!examples/nonlinearsprint/
+!examples/nonlinearsprint/01_neo_hookean_cylinder_compression.yaml
 
 !report/
 !report/granular-rves-report.pdf
@@ -108,6 +110,8 @@
 !src/granular_rves/mechanics/constitutive/
 !src/granular_rves/mechanics/constitutive/__init__.py
 !src/granular_rves/mechanics/constitutive/linear_elastic.py
+!src/granular_rves/mechanics/constitutive/base.py
+!src/granular_rves/mechanics/constitutive/neo_hookean.py
 
 # Source: mechanics/contact
 !src/granular_rves/mechanics/contact/
@@ -121,6 +125,7 @@
 !src/granular_rves/mechanics/kinematics/
 !src/granular_rves/mechanics/kinematics/__init__.py
 !src/granular_rves/mechanics/kinematics/small_strain.py
+!src/granular_rves/mechanics/kinematics/finite_strain.py
 
 # Source: numerical
 !src/granular_rves/numerical/
@@ -136,6 +141,8 @@
 !src/granular_rves/numerical/formulation/
 !src/granular_rves/numerical/formulation/elasticity.py
 !src/granular_rves/numerical/formulation/rigid_body.py
+!src/granular_rves/numerical/formulation/hyperelasticity.py
+!src/granular_rves/numerical/formulation/linearization.py
 
 # Source: numerical/integrator
 !src/granular_rves/numerical/integrator/
@@ -145,6 +152,7 @@
 # Source: numerical/solver
 !src/granular_rves/numerical/solver/
 !src/granular_rves/numerical/solver/steady.py
+!src/granular_rves/numerical/solver/nonlinear.py
 
 # Source: problem
 !src/granular_rves/problem/
@@ -186,6 +194,7 @@
 # Tests: integration
 !tests/integration/
 !tests/integration/test_cylinder_compression.py
+!tests/integration/test_hyperelastic_cylinder_compression.py
 
 # Tests: mechanics
 !tests/mechanics/
@@ -196,10 +205,13 @@
 # Tests: mechanics/constitutive
 !tests/mechanics/constitutive/
 !tests/mechanics/constitutive/test_linear_elastic.py
+!tests/mechanics/constitutive/test_base.py
+!tests/mechanics/constitutive/test_neo_hookean.py
 
 # Tests: mechanics/kinematics
 !tests/mechanics/kinematics/
 !tests/mechanics/kinematics/test_small_strain.py
+!tests/mechanics/kinematics/test_finite_strain.py
 
 # Tests: numerical
 !tests/numerical/
@@ -214,6 +226,9 @@
 # Tests: numerical/formulation
 !tests/numerical/formulation/
 !tests/numerical/formulation/test_rigid_body.py
+!tests/numerical/formulation/test_hyperelasticity.py
+!tests/numerical/formulation/test_hyperelasticity_tangent.py
+!tests/numerical/formulation/test_linearization.py
 
 # Tests: numerical/integrator
 !tests/numerical/integrator/
@@ -222,6 +237,9 @@
 # Tests: numerical/solver
 !tests/numerical/solver/
 !tests/numerical/solver/test_steady.py
+!tests/numerical/solver/test_nonlinear.py
+!tests/numerical/solver/test_nonlinear_hyperelasticity.py
+!tests/numerical/solver/test_tangent_assembly.py
 
 # Tests: problem
 !tests/problem/

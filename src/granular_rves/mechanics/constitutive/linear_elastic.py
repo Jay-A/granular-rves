@@ -3,9 +3,10 @@ from __future__ import annotations
 from typing import Any
 
 import ufl
+from granular_rves.mechanics.constitutive.base import ConstitutiveModel
 
 
-class LinearElastic:
+class LinearElastic(ConstitutiveModel):
     """Isotropic linear-elastic constitutive model.
 
     The model relates the small-strain tensor to the Cauchy stress tensor

@@ -1,0 +1,61 @@
+name: neo_hookean_cylinder_compression
+
+analysis:
+  type: steady
+
+geometry:
+  type: cylinder
+  x0: [0.0, 0.0, 0.0]
+  x1: [0.0, 0.0, 1.0]
+  radius: 1.0
+
+mesh:
+  size: 0.1
+
+mechanics:
+  kinematics:
+    finite_strain: {}
+  constitutive:
+    neo_hookean:
+      youngs_modulus: 1000000.0
+      poisson_ratio: 0.3
+  balance:
+    momentum: {}
+
+boundary:
+  bottom:
+    face: bottom
+  top:
+    face: top
+  lateral:
+    face: lateral
+  dirichlet:
+    bottom:
+      component: z
+      value: 0.0
+
+constraints:
+  reference_boundary: bottom
+  rigid_body:
+    translation:
+      x: mean_zero
+      y: mean_zero
+    rotation:
+      z: mean_zero
+
+loading:
+  type: displacement
+  boundary: top
+  component: z
+  value: -0.05
+
+output:
+  directory: output/neo_hookean_cylinder_compression
+  reaction_history: true
+  reactions:
+    - name: top_force
+      boundary: top
+      component: z
+    - name: bottom_force
+      boundary: bottom
+      component: z

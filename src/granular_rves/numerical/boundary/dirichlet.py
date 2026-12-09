@@ -134,6 +134,7 @@ def create_dirichlet_bcs(
     function_space: fem.FunctionSpace,
     boundary: BoundaryConditionDefinition,
     values: Mapping[str, float] | None = None,
+    loading: Any = None,
 ) -> list[Any]:
     """Create DOLFINx Dirichlet boundary conditions.
 
@@ -178,7 +179,14 @@ def create_dirichlet_bcs(
 
     bcs: list[Any] = []
 
-    for boundary_name, definition in boundary.dirichlet.items():
+    definitions = dict(boundary.dirichlet)
+
+    # A displacement loading is also a prescribed Dirichlet condition.
+    # Add it when it is not already declared in boundary.dirichlet.
+    if loading is not None and loading.boundary not in definitions:
+        definitions[loading.boundary] = loading
+
+    for boundary_name, definition in definitions.items():
         try:
             problem_boundary = boundary.boundaries[boundary_name]
         except KeyError as exc:
