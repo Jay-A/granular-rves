@@ -1,8 +1,8 @@
 """Tests for the finite-strain hyperelasticity formulation."""
 
-from mpi4py import MPI
-from dolfinx import fem, mesh
 import ufl
+from dolfinx import fem, mesh
+from mpi4py import MPI
 
 from granular_rves.mechanics.constitutive.base import HyperelasticMaterial
 from granular_rves.mechanics.constitutive.neo_hookean import NeoHookean

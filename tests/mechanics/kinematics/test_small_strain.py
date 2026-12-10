@@ -1,10 +1,9 @@
 """Tests for small-strain kinematics."""
 
 import numpy as np
-from mpi4py import MPI
-
 from dolfinx import fem
 from dolfinx.mesh import create_unit_cube
+from mpi4py import MPI
 
 from granular_rves.mechanics.kinematics.small_strain import (
     SmallStrainKinematics,

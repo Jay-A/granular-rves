@@ -11,13 +11,13 @@ mesh generation, numerical assembly, or simulation.
 
 from __future__ import annotations
 
+from math import isfinite
 from pathlib import Path
 from typing import Any
 
 import yaml
 
 from granular_rves.mechanics.rigid_body import RigidBodyConstraintMode
-from granular_rves.problem.geometry.definition import GeometryDefinition
 from granular_rves.problem.definition import (
     BalanceDefinition,
     BoundaryConditionDefinition,
@@ -28,11 +28,14 @@ from granular_rves.problem.definition import (
     LoadingDefinition,
     MechanicsDefinition,
     MeshDefinition,
+    NonlinearSolverDefinition,
     OutputDefinition,
-    ReactionDefinition,
     ProblemDefinition,
+    ReactionDefinition,
     RigidBodyConstraintDefinition,
+    SolverDefinition,
 )
+from granular_rves.problem.geometry.definition import GeometryDefinition
 
 
 def load_problem(path: str | Path) -> ProblemDefinition:
@@ -145,6 +148,7 @@ def _build_problem_definition(
     mechanics = _build_mechanics(mechanics_data)
     boundary = _build_boundary(boundary_data)
     constraints = _build_constraints(data.get("constraints"))
+    solver = _build_solver(data.get("solver"))
     loading = _build_loading(loading_data)
 
     _validate_boundary_references(
@@ -203,6 +207,7 @@ def _build_problem_definition(
             reaction_history=bool(output_data.get("reaction_history", False)),
             reactions=reaction_definitions,
         ),
+        solver=solver,
     )
 
 
@@ -247,6 +252,95 @@ def _validate_boundary_references(
             f"loading.boundary {loading.boundary!r} is not declared "
             "in the problem boundary registry."
         )
+
+
+def _build_solver(data: dict[str, Any] | None) -> SolverDefinition:
+    """Construct and validate solver settings from YAML."""
+    if data is None:
+        return SolverDefinition()
+
+    if not isinstance(data, dict):
+        raise ValueError("solver must be a YAML mapping.")
+
+    nonlinear_data = data.get("nonlinear", {})
+
+    if not isinstance(nonlinear_data, dict):
+        raise ValueError("solver.nonlinear must be a YAML mapping.")
+
+    method = nonlinear_data.get("method", "newton")
+    if method != "newton":
+        raise ValueError(
+            f"Unsupported nonlinear solver method {method!r}. "
+            "Currently supported: 'newton'."
+        )
+
+    line_search = nonlinear_data.get("line_search", "none")
+    if line_search != "none":
+        raise ValueError(
+            f"Unsupported nonlinear line search {line_search!r}. "
+            "Currently supported: 'none'."
+        )
+
+    maximum_iterations = nonlinear_data.get("maximum_iterations", 25)
+    if (
+        isinstance(maximum_iterations, bool)
+        or not isinstance(maximum_iterations, int)
+        or maximum_iterations < 1
+    ):
+        raise ValueError(
+            "solver.nonlinear.maximum_iterations "
+            "must be a positive integer."
+        )
+
+    check_deformation = nonlinear_data.get("check_deformation", False)
+    if not isinstance(check_deformation, bool):
+        raise ValueError(
+            "solver.nonlinear.check_deformation must be a boolean."
+        )
+
+    quadrature_degree = nonlinear_data.get("deformation_quadrature_degree", 4)
+    if (
+        isinstance(quadrature_degree, bool)
+        or not isinstance(quadrature_degree, int)
+        or quadrature_degree < 1
+    ):
+        raise ValueError(
+            "solver.nonlinear.deformation_quadrature_degree "
+            "must be a positive integer."
+        )
+
+    tolerances = {}
+    for name, default in (
+        ("relative_tolerance", 1.0e-8),
+        ("absolute_tolerance", 1.0e-10),
+    ):
+        value = nonlinear_data.get(name, default)
+
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(
+                f"solver.nonlinear.{name} "
+                "must be a finite nonnegative number."
+            )
+
+        value = float(value)
+        if not isfinite(value) or value < 0.0:
+            raise ValueError(
+                f"solver.nonlinear.{name} "
+                "must be a finite nonnegative number."
+            )
+
+        tolerances[name] = value
+
+    return SolverDefinition(
+        nonlinear=NonlinearSolverDefinition(
+            method=method,
+            maximum_iterations=maximum_iterations,
+            line_search=line_search,
+            check_deformation=check_deformation,
+            deformation_quadrature_degree=quadrature_degree,
+            **tolerances,
+        )
+    )
 
 
 def _build_constraints(

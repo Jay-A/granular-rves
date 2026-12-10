@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 import ufl
+
 from granular_rves.mechanics.constitutive.base import ConstitutiveModel
 
 

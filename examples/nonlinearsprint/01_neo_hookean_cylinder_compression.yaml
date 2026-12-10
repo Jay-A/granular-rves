@@ -10,7 +10,7 @@ geometry:
   radius: 1.0
 
 mesh:
-  size: 0.1
+  size: 0.05
 
 mechanics:
   kinematics:
@@ -59,3 +59,13 @@ output:
     - name: bottom_force
       boundary: bottom
       component: z
+
+solver:
+  nonlinear:
+    method: newton
+    maximum_iterations: 25
+    relative_tolerance: 1.0e-8
+    absolute_tolerance: 1.0e-10
+    line_search: none
+    check_deformation: true
+    deformation_quadrature_degree: 4

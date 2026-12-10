@@ -8,6 +8,7 @@ from mpi4py import MPI
 
 from granular_rves.mechanics.constitutive.linear_elastic import LinearElastic
 from granular_rves.mechanics.kinematics.small_strain import SmallStrainKinematics
+from granular_rves.mechanics.rigid_body import RigidBodyConstraintMode
 from granular_rves.numerical.boundary.dirichlet import create_dirichlet_bcs
 from granular_rves.numerical.boundary.reference import create_boundary_measure
 from granular_rves.numerical.formulation.elasticity import ElasticityFormulation
@@ -16,9 +17,7 @@ from granular_rves.numerical.solver.steady import SteadySolver
 from granular_rves.problem.definition import (
     BoundaryConditionDefinition,
     BoundaryDefinition,
-    ConstitutiveDefinition,
     DirichletBoundaryDefinition,
-    KinematicsDefinition,
     RigidBodyConstraintDefinition,
 )
 from granular_rves.problem.geometry.geometry_types.cylinder import Cylinder
@@ -26,7 +25,6 @@ from granular_rves.problem.geometry.meshing import (
     MeshSettings,
     create_mesh,
 )
-from granular_rves.mechanics.rigid_body import RigidBodyConstraintMode
 
 
 def make_mesh_data():

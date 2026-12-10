@@ -1,8 +1,8 @@
 """Tests for consistent linearization of variational residuals."""
 
-from mpi4py import MPI
-from dolfinx import fem, mesh
 import ufl
+from dolfinx import fem, mesh
+from mpi4py import MPI
 
 from granular_rves.numerical.formulation.linearization import ConsistentTangent
 

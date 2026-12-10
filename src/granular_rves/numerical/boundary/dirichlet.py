@@ -12,11 +12,9 @@ from collections.abc import Mapping
 from typing import Any
 
 import numpy as np
-
 from dolfinx import default_scalar_type, fem
 
 from granular_rves.problem.definition import BoundaryConditionDefinition
-
 
 _COMPONENT_INDICES = {
     "x": 0,

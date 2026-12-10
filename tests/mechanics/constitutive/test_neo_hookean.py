@@ -2,9 +2,9 @@
 
 import numpy as np
 import ufl
-from mpi4py import MPI
 from dolfinx import fem
 from dolfinx.mesh import create_unit_cube
+from mpi4py import MPI
 
 from granular_rves.mechanics.constitutive.neo_hookean import NeoHookean
 

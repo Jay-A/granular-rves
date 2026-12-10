@@ -1,9 +1,9 @@
 """Directional-derivative verification of nonlinear tangent assembly."""
 
 import numpy as np
-from mpi4py import MPI
 from dolfinx import fem, mesh
 from dolfinx.fem import petsc
+from mpi4py import MPI
 from petsc4py import PETSc
 
 from granular_rves.mechanics.constitutive.neo_hookean import NeoHookean

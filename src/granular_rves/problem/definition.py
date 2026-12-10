@@ -11,11 +11,12 @@ objects, or numerical solvers.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any, Mapping
+from typing import Any
 
-from granular_rves.problem.geometry.definition import GeometryDefinition
 from granular_rves.mechanics.rigid_body import RigidBodyConstraintMode
+from granular_rves.problem.geometry.definition import GeometryDefinition
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,28 @@ class MeshDefinition:
 
     size: float
     order: int = 1
+
+
+@dataclass(frozen=True)
+class NonlinearSolverDefinition:
+    """Definition of nonlinear solver settings."""
+
+    method: str = "newton"
+    maximum_iterations: int = 25
+    relative_tolerance: float = 1.0e-8
+    absolute_tolerance: float = 1.0e-10
+    line_search: str = "none"
+    check_deformation: bool = False
+    deformation_quadrature_degree: int = 4
+
+
+@dataclass(frozen=True)
+class SolverDefinition:
+    """Definition of numerical solver settings."""
+
+    nonlinear: NonlinearSolverDefinition = field(
+        default_factory=NonlinearSolverDefinition
+    )
 
 
 @dataclass(frozen=True)
@@ -283,5 +306,6 @@ class ProblemDefinition:
     )
     loading: LoadingDefinition | None = None
     output: OutputDefinition | None = None
+    solver: SolverDefinition = field(default_factory=SolverDefinition)
 
 

@@ -147,6 +147,49 @@ class SolverController:
             comm=MPI.COMM_WORLD,
         )
 
+        # TEMPORARY: inspect the element reported by deformation diagnostics.
+        import numpy as np
+
+        diagnostic_cell = 1379
+        diagnostic_mesh = mesh_data.mesh
+
+        if diagnostic_mesh.comm.size != 1:
+            raise RuntimeError("Temporary cell inspection expects a serial run.")
+
+        geometry_dofs = np.asarray(
+            diagnostic_mesh.geometry.dofmap[diagnostic_cell],
+            dtype=np.int32,
+        )
+        coordinates = diagnostic_mesh.geometry.x[geometry_dofs]
+        centroid = np.mean(coordinates, axis=0)
+        radial_distance = float(np.hypot(centroid[0], centroid[1]))
+
+        print("\\n--- Inverted element inspection ---")
+        print(f"Cell: {diagnostic_cell}")
+        print(f"Geometry node coordinates:\\n{coordinates}")
+        print(f"Centroid: {centroid}")
+        print(f"Centroid radial distance: {radial_distance:.8f}")
+        print(f"Maximum node z: {np.max(coordinates[:, 2]):.8f}")
+        print(f"Minimum node z: {np.min(coordinates[:, 2]):.8f}")
+        print(f"Physical groups: {mesh_data.physical_groups}")
+
+        topology = diagnostic_mesh.topology
+        tdim = topology.dim
+        fdim = tdim - 1
+        topology.create_connectivity(tdim, fdim)
+        cell_facets = topology.connectivity(tdim, fdim).links(
+            diagnostic_cell
+        )
+
+        facet_tags = mesh_data.facet_tags
+        tag_by_facet = dict(zip(facet_tags.indices, facet_tags.values))
+        print("Tagged boundary facets:")
+        for facet in cell_facets:
+            tag = tag_by_facet.get(int(facet))
+            if tag is not None:
+                print(f"  facet {facet}: physical tag {tag}")
+        print("--- End element inspection ---\\n")
+
         self.report("Building mechanics formulation.")
         formulation, solver_type = self._create_mechanics(mesh_data)
 
@@ -190,22 +233,33 @@ class SolverController:
                 reactions=problem.output.reactions,
             )
         else:
+            nonlinear_settings = problem.solver.nonlinear
+
             solver = NonlinearSteadySolver(
                 formulation=formulation,
                 boundary_conditions=boundary_conditions,
+                maximum_iterations=nonlinear_settings.maximum_iterations,
+                relative_tolerance=nonlinear_settings.relative_tolerance,
+                absolute_tolerance=nonlinear_settings.absolute_tolerance,
+                check_deformation=nonlinear_settings.check_deformation,
+                deformation_quadrature_degree=(
+                    nonlinear_settings.deformation_quadrature_degree
+                ),
                 constraints=constraints,
                 boundary=problem.boundary,
                 reactions=problem.output.reactions,
             )
 
         self.report("Starting steady-state solve.")
-        solution = solver.solve()
+        state = solver.create_initial_state()
+        state = solver.solve(state)
+        solution = state.displacement
         self.report("Steady-state solve completed.")
 
         return SolverResult(
             mesh_data=mesh_data,
             solution=solution,
             constraint_rows=solver.constraint_rows,
-            constraint_multipliers=solver.constraint_multipliers,
+            constraint_multipliers=state.constraint_multipliers,
             reaction_history=getattr(solver, "reaction_history", None),
         )

@@ -1,9 +1,9 @@
 """Directional-derivative verification for hyperelasticity tangents."""
 
 import numpy as np
-from mpi4py import MPI
-from dolfinx import fem, la, mesh
 import ufl
+from dolfinx import fem, la, mesh
+from mpi4py import MPI
 
 from granular_rves.mechanics.constitutive.neo_hookean import NeoHookean
 from granular_rves.mechanics.kinematics.finite_strain import (

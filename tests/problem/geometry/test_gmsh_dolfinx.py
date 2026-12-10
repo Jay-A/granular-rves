@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import gmsh
-from mpi4py import MPI
 
 from granular_rves.problem.geometry.geometry_types.cylinder import Cylinder
 

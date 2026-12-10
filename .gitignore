@@ -78,6 +78,7 @@
 !scripts/populate_report_fields.py
 !scripts/precommit.py
 !scripts/pytest_metadata.py
+!scripts/studies
 
 # Source
 !src/

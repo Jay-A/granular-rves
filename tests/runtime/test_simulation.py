@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
-from granular_rves.runtime.solver import SolverResult
 from granular_rves.runtime.simulation import SimulationManager
+from granular_rves.runtime.solver import SolverResult
 
 
 def test_simulation_manager_runs_solver_and_returns_result():

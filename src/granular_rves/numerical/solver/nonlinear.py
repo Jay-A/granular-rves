@@ -6,11 +6,38 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
-from mpi4py import MPI
 from dolfinx import default_scalar_type, fem
 from dolfinx.fem import petsc
+from mpi4py import MPI
 from petsc4py import PETSc
 
+from granular_rves.meshing.diagnostics.deformation import (
+    DeformationReport,
+    analyze_deformation,
+)
+from granular_rves.numerical.state import NonlinearState
+
+
+class InvalidDeformationError(RuntimeError):
+    """Raised when a Newton state has a non-positive or non-finite J."""
+
+    def __init__(
+        self,
+        iteration: int,
+        report: DeformationReport,
+    ) -> None:
+        self.iteration = iteration
+        self.report = report
+        super().__init__(
+            f"Invalid deformation at Newton iteration {iteration}: "
+            f"minimum sampled J={report.minimum_j:.6e}, "
+            f"global cell={report.minimum_cell}, "
+            f"quadrature point={report.minimum_quadrature_point}, "
+            f"physical point={report.minimum_point}, "
+            f"invalid cells={report.invalid_cell_count}, "
+            f"non-positive samples={report.nonpositive_count}, "
+            f"non-finite samples={report.nonfinite_count}."
+        )
 
 
 class NonlinearSteadySolver:
@@ -30,6 +57,8 @@ class NonlinearSteadySolver:
         constraints: list[Any] | tuple[Any, ...] | None = None,
         boundary: Any = None,
         reactions: list[Any] | tuple[Any, ...] | None = None,
+        check_deformation: bool = False,
+        deformation_quadrature_degree: int = 4,
     ) -> None:
         if maximum_iterations < 1:
             raise ValueError("maximum_iterations must be positive.")
@@ -37,6 +66,8 @@ class NonlinearSteadySolver:
             raise ValueError("relative_tolerance must be non-negative.")
         if absolute_tolerance < 0.0:
             raise ValueError("absolute_tolerance must be non-negative.")
+        if deformation_quadrature_degree < 1:
+            raise ValueError("deformation_quadrature_degree must be positive.")
 
         self.formulation = formulation
         self.boundary_conditions = list(boundary_conditions)
@@ -47,6 +78,8 @@ class NonlinearSteadySolver:
         self.maximum_iterations = maximum_iterations
         self.relative_tolerance = relative_tolerance
         self.absolute_tolerance = absolute_tolerance
+        self.check_deformation = check_deformation
+        self.deformation_quadrature_degree = deformation_quadrature_degree
 
         self.iterations = 0
         self.residual_norm = float("inf")
@@ -94,6 +127,29 @@ class NonlinearSteadySolver:
             bc.set(state.x.array)
 
         state.x.scatter_forward()
+
+    def _check_deformation(
+        self,
+        state: fem.Function,
+        iteration: int,
+    ) -> None:
+        """Raise if the current finite-strain state has invalid J."""
+        if not self.check_deformation:
+            return
+
+        report = analyze_deformation(
+            self.formulation.mesh,
+            state,
+            quadrature_degree=self.deformation_quadrature_degree,
+        )
+        print(
+            f"Newton {iteration}: "
+            f"||u||={state.x.petsc_vec.norm():.6e}, "
+            f"min J={report.minimum_j:.6e}, "
+            f"invalid cells={report.invalid_cell_count}"
+        )
+        if not report.valid:
+            raise InvalidDeformationError(iteration, report)
 
     def _assemble_residual(
         self,
@@ -431,8 +487,33 @@ class NonlinearSteadySolver:
                 }
             )
 
-    def solve(self) -> fem.Function:
-        """Solve the nonlinear problem and return displacement."""
+    def create_initial_state(self) -> NonlinearState:
+        """Create the initial displacement and constraint-multiplier state."""
+        displacement = fem.Function(self.formulation.function_space)
+        displacement.x.array[:] = 0.0
+        displacement.x.scatter_forward()
+
+        return NonlinearState(
+            displacement=displacement,
+            constraint_multipliers=np.zeros(len(self.constraints), dtype=float),
+        )
+
+    def solve(self, state: NonlinearState) -> NonlinearState:
+        """Solve from an accepted state and return an updated state.
+
+        The supplied state is never modified. All Newton updates are applied
+        to an independent working copy, which is returned only on convergence.
+        """
+        if not isinstance(state, NonlinearState):
+            raise TypeError("state must be a NonlinearState.")
+
+        if state.constraint_multipliers.shape != (len(self.constraints),):
+            raise ValueError(
+                "The state must contain one constraint multiplier per "
+                f"constraint; expected {len(self.constraints)}, got "
+                f"{state.constraint_multipliers.size}."
+            )
+
         comm = self.formulation.mesh.comm
         if self.constraints and comm.size != 1:
             raise NotImplementedError(
@@ -440,27 +521,23 @@ class NonlinearSteadySolver:
                 "serial communicators only."
             )
 
-        state = fem.Function(self.formulation.function_space)
+        working_state = state.copy()
+        displacement = working_state.displacement
+        multipliers = working_state.constraint_multipliers.copy()
+
         correction = fem.Function(self.formulation.function_space)
         self.reaction_history = []
 
-        # Match the linear solver's initial, zero-displacement record.
-        initial_displacement = fem.Function(self.formulation.function_space)
-        self._append_reaction_history(
-            initial_displacement,
-            step=0,
-            time=0.0,
-        )
+        self._initialize_state(displacement)
+        self._check_deformation(displacement, iteration=0)
+        self._append_reaction_history(displacement, step=0, time=0.0)
 
-        self._initialize_state(state)
         homogeneous_bcs = self._create_homogeneous_boundary_conditions()
 
+        for row in self.constraint_rows:
+            row.destroy()
         constraint_rows = self._assemble_constraint_rows()
         self.constraint_rows = constraint_rows
-        self.constraint_multipliers = np.zeros(
-            len(constraint_rows),
-            dtype=float,
-        )
 
         ksp = PETSc.KSP().create(comm)
         ksp.setType(PETSc.KSP.Type.PREONLY)
@@ -469,16 +546,13 @@ class NonlinearSteadySolver:
         residual_vector = None
         try:
             residual_vector = self._assemble_residual(
-                fem.form(self.formulation.residual_form(state)),
+                fem.form(self.formulation.residual_form(displacement)),
                 homogeneous_bcs,
             )
 
             if constraint_rows:
                 initial_norm = self._combined_residual_norm(
-                    residual_vector,
-                    constraint_rows,
-                    state,
-                    self.constraint_multipliers,
+                    residual_vector, constraint_rows, displacement, multipliers
                 )
             else:
                 initial_norm = residual_vector.norm()
@@ -499,16 +573,13 @@ class NonlinearSteadySolver:
                 if iteration > 1:
                     residual_vector.destroy()
                     residual_vector = self._assemble_residual(
-                        fem.form(self.formulation.residual_form(state)),
+                        fem.form(self.formulation.residual_form(displacement)),
                         homogeneous_bcs,
                     )
 
                 if constraint_rows:
                     self.residual_norm = self._combined_residual_norm(
-                        residual_vector,
-                        constraint_rows,
-                        state,
-                        self.constraint_multipliers,
+                        residual_vector, constraint_rows, displacement, multipliers
                     )
                 else:
                     self.residual_norm = residual_vector.norm()
@@ -518,7 +589,7 @@ class NonlinearSteadySolver:
                     break
 
                 jacobian = self._assemble_jacobian(
-                    fem.form(self.formulation.jacobian_form(state)),
+                    fem.form(self.formulation.jacobian_form(displacement)),
                     homogeneous_bcs,
                 )
 
@@ -528,33 +599,26 @@ class NonlinearSteadySolver:
                 try:
                     if constraint_rows:
                         augmented_matrix = self._create_augmented_matrix(
-                            jacobian,
-                            constraint_rows,
-                            homogeneous_bcs,
+                            jacobian, constraint_rows, homogeneous_bcs
                         )
                         rhs = self._create_augmented_rhs(
                             augmented_matrix,
                             residual_vector,
                             constraint_rows,
-                            state,
-                            self.constraint_multipliers,
+                            displacement,
+                            multipliers,
                         )
                         solution, _ = augmented_matrix.createVecs()
                         solution.set(0.0)
 
                         self._solve_linear_system(
-                            ksp,
-                            augmented_matrix,
-                            rhs,
-                            solution,
+                            ksp, augmented_matrix, rhs, solution
                         )
 
                         multiplier_increment = self._extract_augmented_increment(
-                            solution,
-                            correction,
-                            len(constraint_rows),
+                            solution, correction, len(constraint_rows)
                         )
-                        self.constraint_multipliers += multiplier_increment
+                        multipliers += multiplier_increment
                     else:
                         rhs = residual_vector.copy()
                         rhs.scale(-1.0)
@@ -563,16 +627,14 @@ class NonlinearSteadySolver:
                         correction.x.scatter_forward()
 
                         self._solve_linear_system(
-                            ksp,
-                            jacobian,
-                            rhs,
-                            correction.x.petsc_vec,
+                            ksp, jacobian, rhs, correction.x.petsc_vec
                         )
                         correction.x.scatter_forward()
 
-                    state.x.array[:] += correction.x.array
-                    state.x.scatter_forward()
+                    displacement.x.array[:] += correction.x.array
+                    displacement.x.scatter_forward()
                     self.iterations = iteration
+                    self._check_deformation(displacement, iteration=iteration)
 
                 finally:
                     if solution is not None:
@@ -586,16 +648,13 @@ class NonlinearSteadySolver:
             if not self.converged:
                 residual_vector.destroy()
                 residual_vector = self._assemble_residual(
-                    fem.form(self.formulation.residual_form(state)),
+                    fem.form(self.formulation.residual_form(displacement)),
                     homogeneous_bcs,
                 )
 
                 if constraint_rows:
                     self.residual_norm = self._combined_residual_norm(
-                        residual_vector,
-                        constraint_rows,
-                        state,
-                        self.constraint_multipliers,
+                        residual_vector, constraint_rows, displacement, multipliers
                     )
                 else:
                     self.residual_norm = residual_vector.norm()
@@ -614,6 +673,8 @@ class NonlinearSteadySolver:
                 f"Residual norm: {self.residual_norm:.6e}."
             )
 
-        self._append_reaction_history(state, step=1, time=1.0)
-        return state
+        working_state.constraint_multipliers[:] = multipliers
+        self.constraint_multipliers = multipliers.copy()
 
+        self._append_reaction_history(displacement, step=1, time=1.0)
+        return working_state

@@ -1,35 +1,34 @@
 """Analytical finite-strain cylinder compression benchmark."""
 
 from __future__ import annotations
-from dolfinx.fem import petsc
-from petsc4py import PETSc
-
-from granular_rves.problem.definition import RigidBodyConstraintDefinition, RigidBodyConstraintMode
-
-from granular_rves.numerical.boundary.dirichlet import create_dirichlet_bcs
-from granular_rves.numerical.boundary.reference import create_boundary_measure
-from granular_rves.numerical.formulation.rigid_body import RigidBodyFormulation
-
 
 from math import log
 
 import numpy as np
 import ufl
 from dolfinx import fem
-from granular_rves.problem.definition import DirichletBoundaryDefinition
-from granular_rves.problem.definition import BoundaryDefinition
-from granular_rves.problem.definition import BoundaryConditionDefinition
+from dolfinx.fem import petsc
 from mpi4py import MPI
+from petsc4py import PETSc
 
 from granular_rves.mechanics.constitutive.neo_hookean import NeoHookean
 from granular_rves.mechanics.kinematics.finite_strain import FiniteStrainKinematics
+from granular_rves.numerical.boundary.dirichlet import create_dirichlet_bcs
+from granular_rves.numerical.boundary.reference import create_boundary_measure
 from granular_rves.numerical.formulation.hyperelasticity import (
     HyperelasticityFormulation,
 )
+from granular_rves.numerical.formulation.rigid_body import RigidBodyFormulation
 from granular_rves.numerical.solver.nonlinear import NonlinearSteadySolver
+from granular_rves.problem.definition import (
+    BoundaryConditionDefinition,
+    BoundaryDefinition,
+    DirichletBoundaryDefinition,
+    RigidBodyConstraintDefinition,
+    RigidBodyConstraintMode,
+)
 from granular_rves.problem.geometry.geometry_types.cylinder import Cylinder
 from granular_rves.problem.geometry.meshing import MeshSettings, create_mesh
-
 
 YOUNGS_MODULUS = 1.0e6
 POISSON_RATIO = 0.3
@@ -134,7 +133,9 @@ def test_hyperelastic_cylinder_compression() -> None:
         relative_tolerance=1.0e-9,
         absolute_tolerance=1.0e-10,
     )
-    displacement = solver.solve()
+    state = solver.create_initial_state()
+    state = solver.solve(state)
+    displacement = state.displacement
 
     assert solver.converged
     assert np.all(np.isfinite(displacement.x.array))
@@ -309,7 +310,9 @@ def test_constrained_hyperelastic_cylinder_compression() -> None:
         absolute_tolerance=1.0e-10,
     )
 
-    solution = solver.solve()
+    state = solver.create_initial_state()
+    state = solver.solve(state)
+    solution = state.displacement
 
     assert solver.converged
     assert np.all(np.isfinite(solution.x.array))

@@ -45,7 +45,9 @@ def test_nonlinear_solver_converges_with_prescribed_displacement():
         boundary_conditions=[boundary_condition],
     )
 
-    solution = solver.solve()
+    state = solver.create_initial_state()
+    state = solver.solve(state)
+    solution = state.displacement
 
     assert isinstance(solution, fem.Function)
     assert solver.converged

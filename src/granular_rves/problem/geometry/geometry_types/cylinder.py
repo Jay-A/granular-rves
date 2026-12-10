@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from math import isfinite
-from typing import Any, Sequence
+from typing import Any
 
 from granular_rves.problem.geometry.meshing import GeometryEntities
 

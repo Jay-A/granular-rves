@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from granular_rves.io.output import write_solution, write_reaction_history
+from granular_rves.io.output import write_reaction_history, write_solution
 from granular_rves.runtime.solver import SolverController
 
 

@@ -1,8 +1,6 @@
 import json
 from pathlib import Path
 
-import pytest
-
 from scripts.populate_report_fields import populate_report_fields
 
 
