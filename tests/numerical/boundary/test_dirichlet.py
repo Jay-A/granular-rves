@@ -79,7 +79,7 @@ def test_create_fixed_dirichlet_bcs() -> None:
 
 
 def test_create_loading_controlled_dirichlet_bc() -> None:
-    """Create a Dirichlet BC using a supplied current loading value."""
+    """Create and retain a mutable loading-controlled Dirichlet value."""
     mesh_data = make_mesh_data()
     function_space = make_function_space(mesh_data)
 
@@ -92,15 +92,24 @@ def test_create_loading_controlled_dirichlet_bc() -> None:
             ),
         ),
     )
+    value_functions = {}
 
     bcs = create_dirichlet_bcs(
         mesh_data=mesh_data,
         function_space=function_space,
         boundary=boundary,
         values={"top": -0.004},
+        value_functions=value_functions,
     )
 
     assert len(bcs) == 1
+    assert "top" in value_functions
+
+    loading_value = value_functions["top"]
+    assert loading_value.value == pytest.approx(-0.004)
+
+    loading_value.value = -0.008
+    assert loading_value.value == pytest.approx(-0.008)
 
 
 def test_create_multiple_dirichlet_bcs() -> None:

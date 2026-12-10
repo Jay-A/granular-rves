@@ -133,6 +133,7 @@ def create_dirichlet_bcs(
     boundary: BoundaryConditionDefinition,
     values: Mapping[str, float] | None = None,
     loading: Any = None,
+    value_functions: dict[str, Any] | None = None,
 ) -> list[Any]:
     """Create DOLFINx Dirichlet boundary conditions.
 
@@ -263,6 +264,9 @@ def create_dirichlet_bcs(
             mesh,
             default_scalar_type(value),
         )
+
+        if value_functions is not None:
+            value_functions[boundary_name] = value_function
 
         bcs.append(
             fem.dirichletbc(

@@ -309,6 +309,21 @@ def _build_solver(data: dict[str, Any] | None) -> SolverDefinition:
             "must be a positive integer."
         )
 
+    load_factor_increment = nonlinear_data.get(
+        "load_factor_increment",
+        0.1,
+    )
+    if (
+        isinstance(load_factor_increment, bool)
+        or not isinstance(load_factor_increment, (int, float))
+        or not isfinite(load_factor_increment)
+        or not 0.0 < load_factor_increment <= 1.0
+    ):
+        raise ValueError(
+            "solver.nonlinear.load_factor_increment "
+            "must be a finite number in the interval (0, 1]."
+        )
+
     tolerances = {}
     for name, default in (
         ("relative_tolerance", 1.0e-8),
@@ -338,6 +353,7 @@ def _build_solver(data: dict[str, Any] | None) -> SolverDefinition:
             line_search=line_search,
             check_deformation=check_deformation,
             deformation_quadrature_degree=quadrature_degree,
+            load_factor_increment=float(load_factor_increment),
             **tolerances,
         )
     )

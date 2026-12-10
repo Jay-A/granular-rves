@@ -1,5 +1,10 @@
 name: neo_hookean_cylinder_compression
 
+units:
+  length: mm
+  stress: MPa
+  force: N
+
 analysis:
   type: steady
 
@@ -10,15 +15,15 @@ geometry:
   radius: 1.0
 
 mesh:
-  size: 0.05
+  size: 0.1
 
 mechanics:
   kinematics:
     finite_strain: {}
   constitutive:
     neo_hookean:
-      youngs_modulus: 1000000.0
-      poisson_ratio: 0.3
+      youngs_modulus: 65000.0      # approximate quartz sand (65 GPa)
+      poisson_ratio: 0.17          # guess for quartz sand
   balance:
     momentum: {}
 
@@ -47,7 +52,7 @@ loading:
   type: displacement
   boundary: top
   component: z
-  value: -0.05
+  value: -0.1
 
 output:
   directory: output/neo_hookean_cylinder_compression
@@ -63,7 +68,7 @@ output:
 solver:
   nonlinear:
     method: newton
-    maximum_iterations: 25
+    maximum_iterations: 75
     relative_tolerance: 1.0e-8
     absolute_tolerance: 1.0e-10
     line_search: none

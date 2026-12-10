@@ -46,6 +46,7 @@ class NonlinearSolverDefinition:
     line_search: str = "none"
     check_deformation: bool = False
     deformation_quadrature_degree: int = 4
+    load_factor_increment: float = 0.1
 
 
 @dataclass(frozen=True)

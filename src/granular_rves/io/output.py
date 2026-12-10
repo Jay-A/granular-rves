@@ -59,7 +59,7 @@ def write_reaction_history(
     with output_file.open("w", newline="") as csv_file:
         writer = csv.DictWriter(
             csv_file,
-            fieldnames=["name", "step", "time", "reaction"],
+            fieldnames=["name", "step", "load_factor", "time", "reaction"],
         )
         writer.writeheader()
         writer.writerows(reaction_history)

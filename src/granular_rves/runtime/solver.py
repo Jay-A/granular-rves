@@ -19,6 +19,10 @@ from granular_rves.numerical.formulation.hyperelasticity import (
     HyperelasticityFormulation,
 )
 from granular_rves.numerical.formulation.rigid_body import RigidBodyFormulation
+from granular_rves.numerical.load_stepping import (
+    LoadStepper,
+    ProportionalLoadPath,
+)
 from granular_rves.numerical.solver.nonlinear import NonlinearSteadySolver
 from granular_rves.numerical.solver.steady import SteadySolver
 from granular_rves.problem.geometry.geometry_types.cylinder import Cylinder
@@ -194,6 +198,7 @@ class SolverController:
         formulation, solver_type = self._create_mechanics(mesh_data)
 
         self.report("Applying Dirichlet boundary conditions.")
+        value_functions = {}
         boundary_conditions = create_dirichlet_bcs(
             mesh_data=mesh_data,
             function_space=formulation.function_space,
@@ -204,6 +209,7 @@ class SolverController:
                 else None
             ),
             loading=problem.loading,
+            value_functions=value_functions,
         )
 
         constraints_definition = problem.constraints
@@ -251,15 +257,37 @@ class SolverController:
             )
 
         self.report("Starting steady-state solve.")
-        state = solver.create_initial_state()
-        state = solver.solve(state)
-        solution = state.displacement
+
+        if isinstance(solver, NonlinearSteadySolver):
+            state = solver.create_initial_state()
+
+            if problem.loading is not None:
+                load_path = ProportionalLoadPath(
+                    boundary=problem.loading.boundary,
+                    target_value=problem.loading.value,
+                )
+                stepper = LoadStepper(
+                    solver=solver,
+                    load_path=load_path,
+                    loading_value=value_functions[problem.loading.boundary],
+                    increment=nonlinear_settings.load_factor_increment,
+                )
+                state = stepper.solve(state)
+            else:
+                state = solver.solve(state)
+
+            solution = state.displacement
+            constraint_multipliers = state.constraint_multipliers
+
+        else:
+            solution = solver.solve()
+            constraint_multipliers = solver.constraint_multipliers
         self.report("Steady-state solve completed.")
 
         return SolverResult(
             mesh_data=mesh_data,
             solution=solution,
             constraint_rows=solver.constraint_rows,
-            constraint_multipliers=state.constraint_multipliers,
+            constraint_multipliers=constraint_multipliers,
             reaction_history=getattr(solver, "reaction_history", None),
         )

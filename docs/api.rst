@@ -2,6 +2,8 @@ API Reference
 =============
 
 The API reference is generated from the Granular RVEs source code.
+Python docstrings define the mathematical meaning, configuration,
+assumptions, and symbolic behavior of the public mechanics operations.
 
 Problem
 -------
@@ -13,7 +15,7 @@ Problem
    :members:
 
 Geometry
-~~~~~~~~
+--------
 
 .. automodule:: granular_rves.problem.geometry.definition
    :members:
@@ -27,22 +29,76 @@ Geometry
 Mechanics
 ---------
 
+Mechanics definitions
+~~~~~~~~~~~~~~~~~~~~~
+
 .. automodule:: granular_rves.mechanics.definitions
    :members:
 
 .. automodule:: granular_rves.mechanics.rigid_body
    :members:
 
+Kinematics
+~~~~~~~~~~
+
+Deformation measures
+^^^^^^^^^^^^^^^^^^^^
+
+.. automodule:: granular_rves.mechanics.kinematics.deformation
+   :members:
+
+Strain measures
+^^^^^^^^^^^^^^^
+
+.. automodule:: granular_rves.mechanics.kinematics.strains
+   :members:
+
+Tensor invariants
+^^^^^^^^^^^^^^^^^
+
+.. automodule:: granular_rves.mechanics.kinematics.invariants
+   :members:
+
+Kinematics model interfaces
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. automodule:: granular_rves.mechanics.kinematics.finite_strain
+   :members:
+
+.. automodule:: granular_rves.mechanics.kinematics.small_strain
+   :members:
+
+Stress measures
+~~~~~~~~~~~~~~~
+
+.. automodule:: granular_rves.mechanics.stress.measures
+   :members:
+
+Elasticity
+~~~~~~~~~~
+
+Isotropic elastic parameters
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. automodule:: granular_rves.mechanics.elasticity.parameters
+   :members:
+
+Isotropic constitutive operations
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. automodule:: granular_rves.mechanics.elasticity.isotropic
+   :members:
+
 Constitutive models
-~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~
+
+.. automodule:: granular_rves.mechanics.constitutive.base
+   :members:
 
 .. automodule:: granular_rves.mechanics.constitutive.linear_elastic
    :members:
 
-Kinematics
-~~~~~~~~~~
-
-.. automodule:: granular_rves.mechanics.kinematics.small_strain
+.. automodule:: granular_rves.mechanics.constitutive.neo_hookean
    :members:
 
 Numerical
@@ -73,7 +129,7 @@ Integration
    :members:
 
 Solvers
-~~~~~~~~
+~~~~~~~
 
 .. automodule:: granular_rves.numerical.solver.steady
    :members:

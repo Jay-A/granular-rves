@@ -1,3 +1,5 @@
+"""Compressible Neo-Hookean hyperelastic constitutive model."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -5,86 +7,66 @@ from typing import Any
 import ufl
 
 from granular_rves.mechanics.constitutive.base import HyperelasticMaterial
+from granular_rves.mechanics.kinematics.deformation import (
+    jacobian,
+    right_cauchy_green,
+)
+from granular_rves.mechanics.stress import first_piola_kirchhoff_stress
 
 
 class NeoHookean(HyperelasticMaterial):
-    """Compressible Neo-Hookean hyperelastic constitutive model.
+    r"""Compressible Neo-Hookean hyperelastic constitutive model.
 
-    This model describes isotropic, compressible hyperelastic material
-    behaviour using a strain-energy density function defined in the
-    reference configuration.
+    The strain-energy density per unit reference volume is
 
-    Kinematic input
-    ---------------
-    Deformation gradient:
+    .. math::
 
-        F = I + Grad_X(u)
+        \Psi(\mathbf{F})
+        = \frac{\mu}{2}
+          \left(\operatorname{tr}(\mathbf{C})-d\right)
+          - \mu\ln J
+          + \frac{\lambda}{2}(\ln J)^2,
 
-    where Grad_X denotes the gradient with respect to reference
-    coordinates.
+    where :math:`\mathbf{C}=\mathbf{F}^{T}\mathbf{F}`,
+    :math:`J=\det\mathbf{F}`, and :math:`d` is the spatial dimension.
 
-    Derived deformation measures
-    -----------------------------
-    Right Cauchy-Green deformation tensor:
+    The second Piola--Kirchhoff stress is
 
-        C = F.T * F
+    .. math::
 
-    Jacobian of deformation:
+        \mathbf{S}
+        = \mu(\mathbf{I}-\mathbf{C}^{-1})
+          + \lambda\ln(J)\mathbf{C}^{-1}.
 
-        J = det(F)
+    The first Piola--Kirchhoff stress is obtained by push-forward:
 
-    Stored energy
-    -------------
-    The strain-energy density per unit reference volume is:
+    .. math::
 
-        Psi(F) = (mu / 2) * (tr(C) - 3)
-                 - mu * ln(J)
-                 + (lambda / 2) * ln(J)**2
-
-    Stress output
-    -------------
-    First Piola-Kirchhoff stress tensor:
-
-        P = mu * (F - F**(-T))
-            + lambda * ln(J) * F**(-T)
-
-    Configuration
-    -------------
-    Total-Lagrangian material description.
-
-    Constitutive assumptions
-    ------------------------
-    - Isotropic material response.
-    - Compressible hyperelasticity.
-    - Reversible elastic deformation.
-    - No material history or internal state variables.
-    - Positive deformation Jacobian is required.
+        \mathbf{P} = \mathbf{F}\mathbf{S}.
 
     Parameters
     ----------
     youngs_modulus
-        Young's modulus of the material. Must be positive.
+        Young's modulus. Must be positive.
     poisson_ratio
-        Poisson's ratio of the material. Must satisfy
-        -1 < poisson_ratio < 0.5.
+        Poisson's ratio. Must satisfy :math:`-1<\nu<0.5`.
 
     Raises
     ------
     TypeError
         If either material parameter is not a real number.
     ValueError
-        If the material parameters are outside their physically
-        admissible ranges.
+        If either material parameter is outside its admissible range.
 
     Notes
     -----
-    This class evaluates symbolic UFL expressions. It does not create
-    meshes, function spaces, displacement fields, or variational
-    problems.
+    This model describes isotropic, compressible, reversible
+    hyperelasticity in a total-Lagrangian formulation. It has no
+    material history variables.
 
-    The positive-Jacobian condition must also be enforced during
-    nonlinear solution. This constitutive model does not itself
-    guarantee that an arbitrary deformation remains admissible.
+    A positive deformation Jacobian is required because the energy
+    contains :math:`\ln J`. This class does not enforce that condition
+    during nonlinear solution.
     """
 
     def __init__(
@@ -125,63 +107,79 @@ class NeoHookean(HyperelasticMaterial):
         )
 
     def strain_energy(self, deformation_gradient: Any) -> Any:
-        """Evaluate the stored strain-energy density.
+        r"""Evaluate the stored strain-energy density.
 
         Parameters
         ----------
         deformation_gradient
-            Deformation gradient F represented as a UFL expression.
+            Deformation-gradient tensor :math:`\mathbf{F}` represented
+            as a UFL expression.
 
         Returns
         -------
-        Any
+        ufl.core.expr.Expr
             Strain-energy density per unit reference volume.
         """
         dimension = deformation_gradient.ufl_shape[0]
-
-        right_cauchy_green = (
-            ufl.transpose(deformation_gradient)
-            * deformation_gradient
-        )
-
-        jacobian = ufl.det(deformation_gradient)
+        right_tensor = right_cauchy_green(deformation_gradient)
+        deformation_jacobian = jacobian(deformation_gradient)
+        log_jacobian = ufl.ln(deformation_jacobian)
 
         return (
             0.5
             * self.shear_modulus
-            * (ufl.tr(right_cauchy_green) - dimension)
-            - self.shear_modulus * ufl.ln(jacobian)
+            * (ufl.tr(right_tensor) - dimension)
+            - self.shear_modulus * log_jacobian
             + 0.5
             * self.lame_first_parameter
-            * ufl.ln(jacobian) ** 2
+            * log_jacobian**2
         )
 
     def first_piola_kirchhoff_stress(
         self,
         deformation_gradient: Any,
     ) -> Any:
-        """Evaluate the first Piola-Kirchhoff stress tensor.
+        r"""Evaluate the first Piola--Kirchhoff stress tensor.
+
+        The material stress is first evaluated as the second
+        Piola--Kirchhoff stress,
+
+        .. math::
+
+            \mathbf{S}
+            = \mu(\mathbf{I}-\mathbf{C}^{-1})
+              + \lambda\ln(J)\mathbf{C}^{-1},
+
+        and then pushed forward using :math:`\mathbf{P}=\mathbf{F}\mathbf{S}`.
 
         Parameters
         ----------
         deformation_gradient
-            Deformation gradient F represented as a UFL expression.
+            Deformation-gradient tensor :math:`\mathbf{F}` represented
+            as a UFL expression.
 
         Returns
         -------
-        Any
-            First Piola-Kirchhoff stress tensor P, expressed relative
-            to the reference configuration.
+        ufl.core.expr.Expr
+            First Piola--Kirchhoff stress tensor :math:`\mathbf{P}`,
+            expressed relative to the reference configuration.
         """
-        jacobian = ufl.det(deformation_gradient)
-        inverse_transpose = ufl.transpose(
-            ufl.inv(deformation_gradient)
+        dimension = deformation_gradient.ufl_shape[0]
+        right_tensor = right_cauchy_green(deformation_gradient)
+        deformation_jacobian = jacobian(deformation_gradient)
+
+        inverse_right_tensor = ufl.inv(right_tensor)
+        log_jacobian = ufl.ln(deformation_jacobian)
+
+        second_piola_stress = (
+            self.shear_modulus
+            * (ufl.Identity(dimension) - inverse_right_tensor)
+            + self.lame_first_parameter
+            * log_jacobian
+            * inverse_right_tensor
         )
 
-        return (
-            self.shear_modulus
-            * (deformation_gradient - inverse_transpose)
-            + self.lame_first_parameter
-            * ufl.ln(jacobian)
-            * inverse_transpose
+        return first_piola_kirchhoff_stress(
+            deformation_gradient,
+            second_piola_stress,
         )

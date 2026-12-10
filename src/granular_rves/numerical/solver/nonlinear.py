@@ -565,6 +565,10 @@ class NonlinearSteadySolver:
                 self.absolute_tolerance,
                 self.relative_tolerance * initial_norm,
             )
+            print(
+                f"Newton initial residual: {initial_norm:.6e}, "
+                f"effective tolerance: {tolerance:.6e}"
+            )
 
             for iteration in range(1, self.maximum_iterations + 1):
                 if self.converged:

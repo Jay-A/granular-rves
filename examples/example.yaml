@@ -1,5 +1,10 @@
 name: example
 
+units:
+  length: mm
+  stress: MPa
+  force: N
+
 analysis:
   type: steady
 
@@ -18,8 +23,8 @@ mechanics:
 
   constitutive:
     linear_elastic:
-      youngs_modulus: 100000.0
-      poisson_ratio: 0.3
+      youngs_modulus: 65000.0    # estimate of quartz sand (65 GPa)
+      poisson_ratio: 0.17        # estimate for quartz sand
 
   balance:
     momentum: {}

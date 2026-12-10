@@ -272,3 +272,28 @@
 !tests/test_pytest_metadata.py
 
 
+
+# Source: canonical mechanics API
+!src/granular_rves/mechanics/kinematics/deformation.py
+!src/granular_rves/mechanics/kinematics/strains.py
+!src/granular_rves/mechanics/kinematics/invariants.py
+
+!src/granular_rves/mechanics/stress/
+!src/granular_rves/mechanics/stress/__init__.py
+!src/granular_rves/mechanics/stress/measures.py
+
+!src/granular_rves/mechanics/elasticity/
+!src/granular_rves/mechanics/elasticity/__init__.py
+!src/granular_rves/mechanics/elasticity/parameters.py
+!src/granular_rves/mechanics/elasticity/isotropic.py
+
+# Tests: canonical mechanics API
+!tests/mechanics/kinematics/test_canonical_measures.py
+
+!tests/mechanics/stress/
+!tests/mechanics/stress/test_stress_measures.py
+
+!tests/mechanics/elasticity/
+!tests/mechanics/elasticity/test_isotropic_elasticity.py
+
+!tests/mechanics/constitutive/test_neo_hookean_energy_derivative.py

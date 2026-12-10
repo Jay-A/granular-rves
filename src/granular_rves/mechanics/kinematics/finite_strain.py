@@ -1,59 +1,39 @@
+"""Finite-strain kinematics model interface."""
+
 from __future__ import annotations
 
 from typing import Any
 
-import ufl
+from granular_rves.mechanics.kinematics.deformation import (
+    deformation_gradient,
+    jacobian,
+    left_cauchy_green,
+    right_cauchy_green,
+)
+from granular_rves.mechanics.kinematics.strains import (
+    green_lagrange_strain,
+)
 
 
 class FiniteStrainKinematics:
     """Finite-strain kinematics for a displacement field.
 
-    This class computes deformation measures from a displacement field
-    defined relative to the reference configuration.
+    This model provides an object-oriented interface to the canonical
+    finite-strain functions in :mod:`granular_rves.mechanics.kinematics`.
 
-    Kinematic input
-    ---------------
-    Displacement field:
+    The displacement field is defined by
+    :math:`\\mathbf{u}=\\mathbf{x}-\\mathbf{X}`, where :math:`\\mathbf{X}`
+    and :math:`\\mathbf{x}` denote reference and current coordinates.
 
-        u = x - X
+    The model uses a total-Lagrangian description. Its methods construct
+    symbolic UFL expressions and do not create meshes, function spaces,
+    displacement fields, or variational problems.
 
-    where X denotes reference coordinates and x denotes current
-    coordinates.
-
-    Deformation measures
-    --------------------
-    Deformation gradient:
-
-        F = I + Grad_X(u)
-
-    Jacobian of deformation:
-
-        J = det(F)
-
-    Right Cauchy-Green deformation tensor:
-
-        C = F.T * F
-
-    Left Cauchy-Green deformation tensor:
-
-        b = F * F.T
-
-    Green-Lagrange strain tensor:
-
-        E = 0.5 * (C - I)
-
-    Configuration
-    -------------
-    Total-Lagrangian material description.
-
-    Notes
-    -----
-    This class evaluates symbolic UFL expressions. It does not create
-    meshes, function spaces, displacement fields, or variational
-    problems.
-
-    The displacement field and its associated function space are
-    supplied by the numerical problem layer.
+    Parameters
+    ----------
+    parameters
+        Optional model parameter mapping. Finite-strain kinematics
+        currently accepts no parameters.
     """
 
     def __init__(self, parameters: dict[str, Any] | None = None) -> None:
@@ -72,102 +52,21 @@ class FiniteStrainKinematics:
         self.parameters = parameters
 
     def deformation_gradient(self, displacement: Any) -> Any:
-        """Compute the deformation gradient.
-
-        Parameters
-        ----------
-        displacement
-            Displacement field represented as a UFL expression.
-
-        Returns
-        -------
-        Any
-            Deformation gradient F relative to the reference
-            configuration.
-        """
-        dimension = displacement.ufl_shape[0]
-        identity = ufl.Identity(dimension)
-
-        return identity + ufl.grad(displacement)
+        """Compute the deformation gradient from displacement."""
+        return deformation_gradient(displacement)
 
     def jacobian(self, deformation_gradient: Any) -> Any:
-        """Compute the Jacobian of deformation.
+        """Compute the deformation Jacobian."""
+        return jacobian(deformation_gradient)
 
-        Parameters
-        ----------
-        deformation_gradient
-            Deformation gradient F represented as a UFL expression.
+    def right_cauchy_green(self, deformation_gradient: Any) -> Any:
+        """Compute the right Cauchy--Green deformation tensor."""
+        return right_cauchy_green(deformation_gradient)
 
-        Returns
-        -------
-        Any
-            Determinant of F.
-        """
-        return ufl.det(deformation_gradient)
+    def left_cauchy_green(self, deformation_gradient: Any) -> Any:
+        """Compute the left Cauchy--Green deformation tensor."""
+        return left_cauchy_green(deformation_gradient)
 
-    def right_cauchy_green(
-        self,
-        deformation_gradient: Any,
-    ) -> Any:
-        """Compute the right Cauchy-Green deformation tensor.
-
-        Parameters
-        ----------
-        deformation_gradient
-            Deformation gradient F represented as a UFL expression.
-
-        Returns
-        -------
-        Any
-            Right Cauchy-Green deformation tensor C.
-        """
-        return (
-            ufl.transpose(deformation_gradient)
-            * deformation_gradient
-        )
-
-    def left_cauchy_green(
-        self,
-        deformation_gradient: Any,
-    ) -> Any:
-        """Compute the left Cauchy-Green deformation tensor.
-
-        Parameters
-        ----------
-        deformation_gradient
-            Deformation gradient F represented as a UFL expression.
-
-        Returns
-        -------
-        Any
-            Left Cauchy-Green deformation tensor b.
-        """
-        return (
-            deformation_gradient
-            * ufl.transpose(deformation_gradient)
-        )
-
-    def green_lagrange_strain(
-        self,
-        deformation_gradient: Any,
-    ) -> Any:
-        """Compute the Green-Lagrange strain tensor.
-
-        Parameters
-        ----------
-        deformation_gradient
-            Deformation gradient F represented as a UFL expression.
-
-        Returns
-        -------
-        Any
-            Green-Lagrange strain tensor E.
-        """
-        dimension = deformation_gradient.ufl_shape[0]
-        identity = ufl.Identity(dimension)
-
-        right_cauchy_green = self.right_cauchy_green(
-            deformation_gradient
-        )
-
-        return 0.5 * (right_cauchy_green - identity)
+    def green_lagrange_strain(self, deformation_gradient: Any) -> Any:
+        """Compute the Green--Lagrange strain tensor."""
+        return green_lagrange_strain(deformation_gradient)
