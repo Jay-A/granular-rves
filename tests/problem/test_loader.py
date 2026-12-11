@@ -76,6 +76,10 @@ def _write_problem(path: Path) -> None:
         },
         "output": {
             "directory": "output/example",
+            "paraview": {
+                "enabled": True,
+                "fields": ["displacement"],
+            },
             "reaction_history": True,
             "reactions": [
                 {
@@ -190,6 +194,8 @@ def test_load_problem(tmp_path: Path) -> None:
     assert problem.loading.value == -0.01
 
     assert problem.output.directory == "output/example"
+    assert problem.output.paraview.enabled is True
+    assert problem.output.paraview.fields == ("displacement",)
     assert problem.output.reaction_history is True
     assert len(problem.output.reactions) == 2
 

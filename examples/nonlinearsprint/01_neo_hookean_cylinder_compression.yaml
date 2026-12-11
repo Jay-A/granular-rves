@@ -56,6 +56,10 @@ loading:
 
 output:
   directory: output/neo_hookean_cylinder_compression
+  paraview:
+    enabled: true
+    fields:
+      - displacement
   reaction_history: true
   reactions:
     - name: top_force
@@ -74,3 +78,4 @@ solver:
     line_search: none
     check_deformation: true
     deformation_quadrature_degree: 4
+    load_factor_increment: 0.05

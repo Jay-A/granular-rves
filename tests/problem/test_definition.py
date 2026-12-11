@@ -17,6 +17,7 @@ from granular_rves.problem.definition import (
     MechanicsDefinition,
     MeshDefinition,
     OutputDefinition,
+    ParaViewOutputDefinition,
     ProblemDefinition,
     RigidBodyConstraintDefinition,
 )
@@ -99,6 +100,10 @@ def make_problem() -> ProblemDefinition:
         ),
         output=OutputDefinition(
             directory="output/cylinder_compression",
+            paraview=ParaViewOutputDefinition(
+                enabled=True,
+                fields=("displacement",),
+            ),
         ),
     )
 
@@ -252,6 +257,10 @@ def test_geometry_definition_is_preserved() -> None:
         ),
         output=OutputDefinition(
             directory="output/test",
+            paraview=ParaViewOutputDefinition(
+                enabled=True,
+                fields=("displacement",),
+            ),
         ),
     )
 

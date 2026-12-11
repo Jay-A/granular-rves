@@ -133,3 +133,31 @@ def test_load_stepper_aggregates_converged_reactions(
     )
     assert all(entry["time"] == 1.0 for entry in history)
     assert solver.reaction_history == history
+
+
+def test_load_stepper_publishes_intermediate_states_only(
+    load_path: ProportionalLoadPath,
+) -> None:
+    """Publish converged intermediate states but not the final state."""
+    loading_value = FakeLoadingValue()
+    solver = FakeSolver(loading_value)
+    published_states = []
+
+    stepper = LoadStepper(
+        solver=solver,
+        load_path=load_path,
+        loading_value=loading_value,
+        increment=0.3,
+        on_converged=lambda state, factor: published_states.append(
+            (state, factor)
+        ),
+    )
+
+    final_state = stepper.solve(0)
+
+    assert final_state == 5
+    assert [state for state, _ in published_states] == [2, 3, 4]
+    assert [factor for _, factor in published_states] == pytest.approx(
+        [0.3, 0.6, 0.9]
+    )
+    assert stepper.load_factor == 1.0

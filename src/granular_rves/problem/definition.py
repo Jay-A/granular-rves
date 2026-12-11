@@ -204,6 +204,14 @@ class ReactionDefinition:
 
 
 @dataclass(frozen=True)
+class ParaViewOutputDefinition:
+    """Definition of the ParaView output workflow."""
+
+    enabled: bool
+    fields: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class OutputDefinition:
     """Definition of simulation output.
 
@@ -214,6 +222,7 @@ class OutputDefinition:
     """
 
     directory: str
+    paraview: ParaViewOutputDefinition
     reaction_history: bool = False
     reactions: tuple[ReactionDefinition, ...] = ()
 

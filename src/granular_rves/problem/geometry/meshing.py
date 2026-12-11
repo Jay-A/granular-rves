@@ -4,6 +4,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
+from dolfinx.mesh import Mesh
+from dolfinx.mesh import create_mesh as create_dolfinx_mesh
+
 
 @dataclass(frozen=True)
 class GeometryEntities:
@@ -75,6 +78,20 @@ class MeshSettings:
             raise ValueError(
                 "order must be at least 1."
             )
+
+
+def copy_mesh(mesh: Mesh) -> Mesh:
+    """Create an independent DOLFINx mesh from an existing mesh.
+
+    The new mesh is constructed from copies of the original geometry
+    coordinates and cell-to-geometry connectivity.
+    """
+    return create_dolfinx_mesh(
+        mesh.comm,
+        mesh.geometry.dofmaps[0].copy(),
+        mesh.geometry.cmaps[0],
+        mesh.geometry.x.copy(),
+    )
 
 
 def create_mesh(

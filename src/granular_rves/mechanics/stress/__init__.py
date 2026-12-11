@@ -9,6 +9,7 @@ from granular_rves.mechanics.stress.measures import (
     kirchhoff_stress_from_cauchy,
     second_piola_kirchhoff_stress,
     second_piola_kirchhoff_stress_from_cauchy,
+    von_mises_stress,
 )
 
 __all__ = [
@@ -20,4 +21,5 @@ __all__ = [
     "kirchhoff_stress_from_cauchy",
     "second_piola_kirchhoff_stress",
     "second_piola_kirchhoff_stress_from_cauchy",
+    "von_mises_stress",
 ]

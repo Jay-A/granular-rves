@@ -30,6 +30,7 @@ from granular_rves.problem.definition import (
     MeshDefinition,
     NonlinearSolverDefinition,
     OutputDefinition,
+    ParaViewOutputDefinition,
     ProblemDefinition,
     ReactionDefinition,
     RigidBodyConstraintDefinition,
@@ -190,6 +191,38 @@ def _build_problem_definition(
         for reaction in output_data.get("reactions", [])
     )
 
+    paraview_data = output_data.get("paraview")
+
+    if not isinstance(paraview_data, dict):
+        raise ValueError("output.paraview must be a YAML mapping.")
+
+    if "enabled" not in paraview_data:
+        raise ValueError("Missing required output.paraview field: 'enabled'.")
+
+    if type(paraview_data["enabled"]) is not bool:
+        raise ValueError("output.paraview.enabled must be a boolean.")
+
+    if "fields" not in paraview_data:
+        raise ValueError("Missing required output.paraview field: 'fields'.")
+
+    fields = paraview_data["fields"]
+
+    if not isinstance(fields, list):
+        raise ValueError("output.paraview.fields must be a list.")
+
+    if any(not isinstance(name, str) or not name.strip() for name in fields):
+        raise ValueError(
+            "Every output.paraview.fields entry must be a non-empty string."
+        )
+
+    if len(fields) != len(set(fields)):
+        raise ValueError("output.paraview.fields must not contain duplicates.")
+
+    paraview = ParaViewOutputDefinition(
+        enabled=paraview_data["enabled"],
+        fields=tuple(fields),
+    )
+
     return ProblemDefinition(
         name=str(data["name"]),
         analysis=str(analysis_type),
@@ -204,6 +237,7 @@ def _build_problem_definition(
         loading=loading,
         output=OutputDefinition(
             directory=str(output_directory),
+            paraview=paraview,
             reaction_history=bool(output_data.get("reaction_history", False)),
             reactions=reaction_definitions,
         ),

@@ -7,9 +7,11 @@ from dataclasses import dataclass
 from typing import Any
 
 from mpi4py import MPI
+from dolfinx import fem
 
 from granular_rves.mechanics.constitutive.linear_elastic import LinearElastic
 from granular_rves.mechanics.constitutive.neo_hookean import NeoHookean
+from granular_rves.mechanics.constitutive.mooney_rivlin import MooneyRivlin
 from granular_rves.mechanics.kinematics.finite_strain import FiniteStrainKinematics
 from granular_rves.mechanics.kinematics.small_strain import SmallStrainKinematics
 from granular_rves.numerical.boundary.dirichlet import create_dirichlet_bcs
@@ -19,6 +21,7 @@ from granular_rves.numerical.formulation.hyperelasticity import (
     HyperelasticityFormulation,
 )
 from granular_rves.numerical.formulation.rigid_body import RigidBodyFormulation
+from granular_rves.io.output import ParaViewOutputManager
 from granular_rves.numerical.load_stepping import (
     LoadStepper,
     ProportionalLoadPath,
@@ -47,9 +50,11 @@ class SolverController:
         self,
         problem: Any,
         report: Callable[[str], None],
+        output_manager: ParaViewOutputManager | None = None,
     ) -> None:
         self.problem = problem
         self.report = report
+        self.output_manager = output_manager
 
     def solve(self) -> Any:
         """Solve the configured simulation problem."""
@@ -125,6 +130,20 @@ class SolverController:
             )
             return formulation, NonlinearSteadySolver
 
+        if combination == ("finite_strain", "mooney_rivlin"):
+            kinematics = FiniteStrainKinematics()
+            constitutive = MooneyRivlin(
+                c10=constitutive_parameters["c10"],
+                c01=constitutive_parameters["c01"],
+                bulk_modulus=constitutive_parameters["bulk_modulus"],
+            )
+            formulation = HyperelasticityFormulation(
+                mesh_data=mesh_data,
+                kinematics=kinematics,
+                constitutive=constitutive,
+            )
+            return formulation, NonlinearSteadySolver
+
         raise ValueError(
             "Unsupported mechanics combination: "
             f"{kinematics_name!r} with {constitutive_name!r}."
@@ -150,49 +169,6 @@ class SolverController:
             ),
             comm=MPI.COMM_WORLD,
         )
-
-        # TEMPORARY: inspect the element reported by deformation diagnostics.
-        import numpy as np
-
-        diagnostic_cell = 1379
-        diagnostic_mesh = mesh_data.mesh
-
-        if diagnostic_mesh.comm.size != 1:
-            raise RuntimeError("Temporary cell inspection expects a serial run.")
-
-        geometry_dofs = np.asarray(
-            diagnostic_mesh.geometry.dofmap[diagnostic_cell],
-            dtype=np.int32,
-        )
-        coordinates = diagnostic_mesh.geometry.x[geometry_dofs]
-        centroid = np.mean(coordinates, axis=0)
-        radial_distance = float(np.hypot(centroid[0], centroid[1]))
-
-        print("\\n--- Inverted element inspection ---")
-        print(f"Cell: {diagnostic_cell}")
-        print(f"Geometry node coordinates:\\n{coordinates}")
-        print(f"Centroid: {centroid}")
-        print(f"Centroid radial distance: {radial_distance:.8f}")
-        print(f"Maximum node z: {np.max(coordinates[:, 2]):.8f}")
-        print(f"Minimum node z: {np.min(coordinates[:, 2]):.8f}")
-        print(f"Physical groups: {mesh_data.physical_groups}")
-
-        topology = diagnostic_mesh.topology
-        tdim = topology.dim
-        fdim = tdim - 1
-        topology.create_connectivity(tdim, fdim)
-        cell_facets = topology.connectivity(tdim, fdim).links(
-            diagnostic_cell
-        )
-
-        facet_tags = mesh_data.facet_tags
-        tag_by_facet = dict(zip(facet_tags.indices, facet_tags.values))
-        print("Tagged boundary facets:")
-        for facet in cell_facets:
-            tag = tag_by_facet.get(int(facet))
-            if tag is not None:
-                print(f"  facet {facet}: physical tag {tag}")
-        print("--- End element inspection ---\\n")
 
         self.report("Building mechanics formulation.")
         formulation, solver_type = self._create_mechanics(mesh_data)
@@ -261,6 +237,11 @@ class SolverController:
         if isinstance(solver, NonlinearSteadySolver):
             state = solver.create_initial_state()
 
+            if self.output_manager is not None:
+                self.output_manager.initialize(
+                mesh_data, state.displacement, formulation.constitutive
+            )
+
             if problem.loading is not None:
                 load_path = ProportionalLoadPath(
                     boundary=problem.loading.boundary,
@@ -271,6 +252,13 @@ class SolverController:
                     load_path=load_path,
                     loading_value=value_functions[problem.loading.boundary],
                     increment=nonlinear_settings.load_factor_increment,
+                    on_converged=(
+                        lambda converged_state, load_factor:
+                        self.output_manager.write_state(
+                            converged_state.displacement,
+                            load_factor,
+                        )
+                    ) if self.output_manager is not None else None,
                 )
                 state = stepper.solve(state)
             else:
@@ -280,6 +268,12 @@ class SolverController:
             constraint_multipliers = state.constraint_multipliers
 
         else:
+            initial_displacement = fem.Function(formulation.function_space)
+            if self.output_manager is not None:
+                self.output_manager.initialize(
+                mesh_data, initial_displacement, formulation.constitutive
+            )
+
             solution = solver.solve()
             constraint_multipliers = solver.constraint_multipliers
         self.report("Steady-state solve completed.")

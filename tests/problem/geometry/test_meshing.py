@@ -1,7 +1,13 @@
 from __future__ import annotations
 
+import numpy as np
+
 from granular_rves.problem.geometry.geometry_types.cylinder import Cylinder
-from granular_rves.problem.geometry.meshing import MeshSettings, create_mesh
+from granular_rves.problem.geometry.meshing import (
+    MeshSettings,
+    copy_mesh,
+    create_mesh,
+)
 
 
 def test_create_mesh_cylinder() -> None:
@@ -62,3 +68,36 @@ def test_create_mesh_cylinder() -> None:
     assert facet_tags.find(top_tag).size > 0
     assert facet_tags.find(bottom_tag).size > 0
     assert facet_tags.find(lateral_tag).size > 0
+
+    # Verify that a mesh copy preserves geometry and cell count.
+    mesh_copy = copy_mesh(mesh)
+
+    original_coordinates = mesh.geometry.x.copy()
+    copied_coordinates = mesh_copy.geometry.x.copy()
+
+    original_order = np.lexsort(original_coordinates.T[::-1])
+    copied_order = np.lexsort(copied_coordinates.T[::-1])
+
+    np.testing.assert_allclose(
+        copied_coordinates[copied_order],
+        original_coordinates[original_order],
+    )
+
+    original_global_cells = mesh.comm.allreduce(num_cells)
+    copied_global_cells = mesh_copy.comm.allreduce(
+        mesh_copy.topology.index_map(
+            mesh_copy.topology.dim
+        ).size_local
+    )
+
+    assert copied_global_cells == original_global_cells
+
+    # Verify that the copied mesh has independent geometry storage.
+    original_coordinates = mesh.geometry.x.copy()
+
+    mesh_copy.geometry.x[:] += 0.1
+
+    np.testing.assert_array_equal(
+        mesh.geometry.x,
+        original_coordinates,
+    )

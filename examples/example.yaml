@@ -66,6 +66,13 @@ loading:
 
 output:
   directory: output/example
+  paraview:
+    enabled: true
+    fields:
+      - displacement
+      - infinitesimal_strain
+      - cauchy_stress
+      - von_mises_stress
   reaction_history: true
   reactions:
     - name: top_force

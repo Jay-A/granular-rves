@@ -262,3 +262,32 @@ def kirchhoff_stress_from_cauchy(
         Kirchhoff stress :math:`\tau`.
     """
     return ufl.det(deformation_gradient) * cauchy_stress
+
+
+def von_mises_stress(cauchy_stress: ufl.core.expr.Expr) -> ufl.core.expr.Expr:
+    r"""Return the von Mises equivalent stress from Cauchy stress.
+
+    The von Mises stress is the scalar equivalent stress associated with
+    the deviatoric part of the three-dimensional Cauchy stress tensor.
+
+    .. math::
+
+        \sigma_\mathrm{vm}
+        = \sqrt{\frac{3}{2}\operatorname{dev}(\sigma):
+          \operatorname{dev}(\sigma)}
+
+    Parameters
+    ----------
+    cauchy_stress
+        Three-dimensional Cauchy stress tensor.
+
+    Returns
+    -------
+    ufl.core.expr.Expr
+        Scalar von Mises equivalent stress.
+    """
+    if cauchy_stress.ufl_shape != (3, 3):
+        raise ValueError("Von Mises stress requires a 3D stress tensor.")
+
+    deviatoric_stress = ufl.dev(cauchy_stress)
+    return ufl.sqrt(1.5 * ufl.inner(deviatoric_stress, deviatoric_stress))
