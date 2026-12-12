@@ -189,7 +189,7 @@ def _build_problem_definition(
     reaction_definitions = tuple(
         ReactionDefinition(
             name=str(reaction["name"]),
-            boundary=str(reaction["boundary"]),
+            participant=str(reaction["participant"]),
             component=str(reaction["component"]),
         )
         for reaction in output_data.get("reactions", [])

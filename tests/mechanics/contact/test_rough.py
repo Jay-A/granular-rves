@@ -103,6 +103,25 @@ def test_tangential_traction_is_zero_when_separated(domain, contact):
     )
 
 
+
+def test_tangential_traction_is_active_at_zero_gap(domain, contact):
+    """Verify sticking stiffness is active at initial contact."""
+    one = fem.Constant(domain, default_scalar_type(1.0))
+    gap = 0.0 * one
+    tangential_displacement = ufl.as_vector(
+        (0.03 * one, -0.02 * one, 0.0 * one)
+    )
+
+    traction = contact.tangential_traction(
+        gap,
+        tangential_displacement,
+    )
+
+    np.testing.assert_allclose(
+        evaluate_expression(traction, domain),
+        (-6.0, 4.0, 0.0),
+    )
+
 def test_combined_traction(domain, contact):
     """Verify combined normal and tangential contact traction."""
     one = fem.Constant(domain, default_scalar_type(1.0))

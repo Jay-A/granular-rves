@@ -163,3 +163,99 @@ def compute_discrete_reaction(
     )
 
     return reaction
+
+
+def compute_participant_reaction(
+    formulation: Any,
+    displacement: fem.Function,
+    participant: str,
+    component: str,
+    boundary: Any = None,
+    constraint_rows: list[PETSc.Vec] | None = None,
+    constraint_multipliers: np.ndarray | None = None,
+) -> float:
+    """Compute the force exerted by the deformable body on a participant.
+
+    A participant may be an analytical rigid plane, identified by its
+    contact-contribution participant name, or a qualified deformable
+    boundary such as ``cylinder.top``.
+
+    Rigid-plane reactions are integrated from the exact contact traction
+    and Nanson surface Jacobian used by the variational contact contribution.
+    Deformable-boundary reactions are obtained from the physical residual
+    on the prescribed displacement degrees of freedom.
+    """
+    component_indices = {"x": 0, "y": 1, "z": 2}
+    if component not in component_indices:
+        raise ValueError(
+            f"Unknown reaction component {component!r}. "
+            f"Expected one of {tuple(component_indices)}."
+        )
+
+    component_index = component_indices[component]
+    if component_index >= formulation.mesh.geometry.dim:
+        raise ValueError(
+            f"Reaction component {component!r} is not available "
+            f"on a {formulation.mesh.geometry.dim}D mesh."
+        )
+
+    contact_contributions = [
+        contribution
+        for contribution in getattr(formulation, "contact_contributions", [])
+        if contribution.participant == participant
+    ]
+
+    if len(contact_contributions) > 1:
+        raise ValueError(
+            f"Participant {participant!r} matches multiple contact "
+            "contributions; reaction is ambiguous."
+        )
+
+    if contact_contributions:
+        contribution = contact_contributions[0]
+        deformation_gradient = formulation.kinematics.deformation_gradient(
+            displacement,
+        )
+        reaction_forms = contribution.reaction_forms(
+            displacement=displacement,
+            deformation_gradient=deformation_gradient,
+        )
+        local_reaction = fem.assemble_scalar(
+            fem.form(reaction_forms[component_index]),
+        )
+        return float(
+            formulation.mesh.comm.allreduce(
+                local_reaction,
+                op=MPI.SUM,
+            ),
+        )
+
+    if "." not in participant:
+        raise ValueError(
+            f"Participant {participant!r} is not a registered rigid-plane "
+            "contact participant or a qualified deformable boundary."
+        )
+
+    _, separator, boundary_name = participant.partition(".")
+    if not separator or not boundary_name:
+        raise ValueError(
+            f"Invalid deformable participant {participant!r}; expected "
+            "a qualified name such as 'cylinder.top'."
+        )
+
+    if boundary is None or boundary_name not in boundary.boundaries:
+        raise ValueError(
+            f"Participant {participant!r} does not identify a declared "
+            "deformable boundary."
+        )
+
+    reaction = compute_discrete_reaction(
+        formulation=formulation,
+        displacement=displacement,
+        mesh_data=formulation.mesh_data,
+        boundary=boundary,
+        boundary_name=boundary_name,
+        constraint_rows=constraint_rows,
+        constraint_multipliers=constraint_multipliers,
+    )
+    return float(reaction[component_index])

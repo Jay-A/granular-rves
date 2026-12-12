@@ -321,3 +321,54 @@ def test_rough_contact_has_no_tangential_force_when_separated():
         0.0,
         abs=1.0e-12,
     )
+
+
+def test_frictionless_contact_reaction_matches_integrated_traction():
+    """Check the rigid-plane reaction against the integrated contact traction."""
+    mesh_data = make_mesh_data()
+    mesh = mesh_data.mesh
+
+    function_space = fem.functionspace(
+        mesh,
+        ("Lagrange", 1, (mesh.geometry.dim,)),
+    )
+    displacement = fem.Function(function_space)
+
+    penalty_stiffness = 1000.0
+    penetration = 0.1
+
+    plane = RigidPlane(
+        initial_point=(0.0, 0.0, 1.0 - penetration),
+        normal=(0.0, 0.0, -1.0),
+        final_displacement=(0.0, 0.0, 0.0),
+    )
+    contribution = FrictionlessContactContribution(
+        mesh_data=mesh_data,
+        boundary=make_boundary_definition(),
+        boundary_name="top",
+        plane=plane,
+        law=FrictionlessContact(penalty_stiffness=penalty_stiffness),
+        participant="domain_boundary_zp",
+    )
+
+    deformation_gradient = ufl.Identity(mesh.geometry.dim)
+    reaction_forms = contribution.reaction_forms(
+        displacement=displacement,
+        deformation_gradient=deformation_gradient,
+    )
+
+    reaction = np.array(
+        [
+            fem.assemble_scalar(fem.form(component_form))
+            for component_form in reaction_forms
+        ]
+    )
+
+    reference_area = fem.assemble_scalar(
+        fem.form(1.0 * contribution.measure)
+    )
+    expected_force = penalty_stiffness * penetration * reference_area
+
+    assert reaction[0] == pytest.approx(0.0, abs=1.0e-12)
+    assert reaction[1] == pytest.approx(0.0, abs=1.0e-12)
+    assert reaction[2] == pytest.approx(expected_force, rel=1.0e-10)

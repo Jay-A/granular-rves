@@ -90,7 +90,7 @@ output:
   reaction_history: true
   reactions:
     - name: top_force
-      boundary: top
+      participant: domain_boundary_zp
       component: z
     - name: bottom_force
       boundary: bottom

@@ -15,8 +15,8 @@ class RoughContact(ContactLaw):
     """Perfectly rough contact enforced by normal and tangential penalties.
 
     The interface transmits compressive normal traction when the gap
-    is negative and resists relative tangential displacement while
-    contact is active.
+    is negative and resists relative tangential displacement when the
+    gap is less than or equal to 1.0e-28.
 
     Parameters
     ----------
@@ -43,7 +43,8 @@ class RoughContact(ContactLaw):
 
         \\mathbf t_t = -k_t \\mathbf g_t
 
-    while contact is active, and zero while separated.
+    while the gap is less than or equal to the numerical activation
+    threshold, and zero otherwise.
 
     This is a penalty approximation to perfect sticking, not a
     Coulomb stick-slip law.
@@ -86,7 +87,7 @@ class RoughContact(ContactLaw):
     ) -> Any:
         """Return the sticking penalty traction while contact is active."""
         return ufl.conditional(
-            ufl.lt(gap, 0.0),
+            ufl.le(gap, 1.0e-28),
             -self.tangential_penalty_stiffness
             * tangential_relative_displacement,
             ufl.zero(tangential_relative_displacement.ufl_shape),

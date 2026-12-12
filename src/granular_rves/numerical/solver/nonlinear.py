@@ -16,6 +16,7 @@ from granular_rves.meshing.diagnostics.deformation import (
     analyze_deformation,
 )
 from granular_rves.numerical.state import NonlinearState
+from granular_rves.response.reaction import compute_participant_reaction
 
 
 class InvalidDeformationError(RuntimeError):
@@ -468,15 +469,19 @@ class NonlinearSteadySolver:
         step: int,
         time: float,
     ) -> None:
-        """Append reactions for the configured boundaries and components."""
-        if not self.reactions or self.boundary is None:
+        """Append reactions for the configured physical participants."""
+        if not self.reactions:
             return
 
         for reaction_definition in self.reactions:
-            reaction = self._compute_boundary_reaction(
+            reaction = compute_participant_reaction(
+                formulation=self.formulation,
                 displacement=displacement,
-                boundary_name=reaction_definition.boundary,
+                participant=reaction_definition.participant,
                 component=reaction_definition.component,
+                boundary=self.boundary,
+                constraint_rows=self.constraint_rows,
+                constraint_multipliers=self.constraint_multipliers,
             )
             self.reaction_history.append(
                 {

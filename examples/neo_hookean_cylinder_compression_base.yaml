@@ -1,11 +1,8 @@
 # Finite-strain Neo-Hookean cylinder compression.
 #
 # The specimen is compressed by directly prescribing the vertical
-# displacement of its top boundary. This is a displacement-controlled
-# boundary-value problem: the specimen boundary itself is constrained.
-#
-# This example provides the finite-strain baseline against which the
-# rigid-driver contact variants can be compared.
+# displacement of its top boundary. This provides the baseline
+# against which the rigid-driver contact variants can be compared.
 
 name: neo_hookean_cylinder_compression_base
 
@@ -21,7 +18,7 @@ geometry:
   type: cylinder
   x0: [0.0, 0.0, 0.0]
   x1: [0.0, 0.0, 1.0]
-  radius: 1.0
+  radius: 0.5
 
 mesh:
   size: 0.1
@@ -32,7 +29,7 @@ mechanics:
   constitutive:
     neo_hookean:
       youngs_modulus: 65000.0
-      poisson_ratio: 0.17
+      poisson_ratio: 0.44
   balance:
     momentum: {}
 
@@ -77,10 +74,10 @@ output:
   reaction_history: true
   reactions:
     - name: top_force
-      boundary: top
+      participant: cylinder.top
       component: z
     - name: bottom_force
-      boundary: bottom
+      participant: cylinder.bottom
       component: z
 
 solver:
@@ -92,4 +89,4 @@ solver:
     line_search: none
     check_deformation: true
     deformation_quadrature_degree: 4
-    load_factor_increment: 0.05
+    load_factor_increment: 0.025

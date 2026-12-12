@@ -72,10 +72,10 @@ output:
   reaction_history: true
   reactions:
     - name: top_force
-      boundary: top
+      participant: driver
       component: z
     - name: bottom_force
-      boundary: bottom
+      participant: cylinder.bottom
       component: z
 
 solver:

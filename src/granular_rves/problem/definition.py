@@ -212,12 +212,11 @@ class LoadingDefinition:
 
 @dataclass(frozen=True)
 class ReactionDefinition:
-    """Definition of a boundary reaction measurement."""
+    """Definition of a physical participant reaction measurement."""
 
     name: str
-    boundary: str
+    participant: str
     component: str
-
 
 @dataclass(frozen=True)
 class ParaViewOutputDefinition:

@@ -16,6 +16,7 @@ from mpi4py import MPI
 from petsc4py import PETSc
 
 from granular_rves.numerical.boundary.dirichlet import locate_dirichlet_dofs
+from granular_rves.response.reaction import compute_participant_reaction
 
 
 class SteadySolver:
@@ -127,14 +128,20 @@ class SteadySolver:
             self.formulation.function_space,
         )
 
-        if self.reactions and self.boundary is not None:
-            for reaction_definition in self.reactions:
-                reaction = self._compute_boundary_reaction(
-                    initial_displacement,
-                    reaction_definition.boundary,
-                    reaction_definition.component,
-                )
+        self.constraint_rows = []
+        self.constraint_multipliers = np.zeros(len(self.constraints), dtype=float)
 
+        if self.reactions:
+            for reaction_definition in self.reactions:
+                reaction = compute_participant_reaction(
+                    formulation=self.formulation,
+                    displacement=initial_displacement,
+                    participant=reaction_definition.participant,
+                    component=reaction_definition.component,
+                    boundary=self.boundary,
+                    constraint_rows=self.constraint_rows,
+                    constraint_multipliers=self.constraint_multipliers,
+                )
                 self.reaction_history.append(
                     {
                         "name": reaction_definition.name,
@@ -207,14 +214,17 @@ class SteadySolver:
             solution = displacement
 
         # Final state.
-        if self.reactions and self.boundary is not None:
+        if self.reactions:
             for reaction_definition in self.reactions:
-                reaction = self._compute_boundary_reaction(
-                    solution,
-                    reaction_definition.boundary,
-                    reaction_definition.component,
+                reaction = compute_participant_reaction(
+                    formulation=self.formulation,
+                    displacement=solution,
+                    participant=reaction_definition.participant,
+                    component=reaction_definition.component,
+                    boundary=self.boundary,
+                    constraint_rows=self.constraint_rows,
+                    constraint_multipliers=self.constraint_multipliers,
                 )
-
                 self.reaction_history.append(
                     {
                         "name": reaction_definition.name,

@@ -48,25 +48,11 @@ boundary:
     face: top
   lateral:
     face: lateral
-  dirichlet:
-    bottom:
-      component: z
-      value: 0.0
-
-constraints:
-  reference_boundary: bottom
-  rigid_body:
-    translation:
-      x: mean_zero
-      y: mean_zero
-    rotation:
-      z: mean_zero
-
 loading:
   type: displacement
   driver: domain_boundary_zp
   component: z
-  value: -0.325
+  value: -0.1
 
 contact:
   pairs:
@@ -76,7 +62,7 @@ contact:
       law:
         type: rough
         penalty_stiffness: 1500000.0
-        tangential_penalty_stiffness: 650000.0
+        tangential_penalty_stiffness: 1000000.0
 
     - participants:
         - cylinder.bottom
@@ -98,10 +84,10 @@ output:
   reaction_history: true
   reactions:
     - name: top_force
-      boundary: top
+      participant: domain_boundary_zp
       component: z
     - name: bottom_force
-      boundary: bottom
+      participant: domain_boundary_zm
       component: z
 
 solver:

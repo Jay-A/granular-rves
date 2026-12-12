@@ -25,7 +25,7 @@ geometry:
   type: cylinder
   x0: [0.0, 0.0, 0.0]
   x1: [0.0, 0.0, 1.0]
-  radius: 1.0
+  radius: 0.5
 
 mesh:
   size: 0.1
@@ -36,7 +36,7 @@ mechanics:
   constitutive:
     neo_hookean:
       youngs_modulus: 65000.0
-      poisson_ratio: 0.17
+      poisson_ratio: 0.44 # 0.17
   balance:
     momentum: {}
 
@@ -47,10 +47,6 @@ boundary:
     face: top
   lateral:
     face: lateral
-  dirichlet:
-    bottom:
-      component: z
-      value: 0.0
 
 constraints:
   reference_boundary: bottom
@@ -74,7 +70,14 @@ contact:
         - domain_boundary_zp
       law:
         type: frictionless
-        penalty_stiffness: 25000000.0
+        penalty_stiffness: 1500000.0
+
+    - participants:
+        - cylinder.bottom
+        - domain_boundary_zm
+      law:
+        type: frictionless
+        penalty_stiffness: 1500000.0
 
 output:
   directory: output/neo_hookean_cylinder_compression_frictionless
@@ -88,10 +91,10 @@ output:
   reaction_history: true
   reactions:
     - name: top_force
-      boundary: top
+      participant: domain_boundary_zp
       component: z
     - name: bottom_force
-      boundary: bottom
+      participant: domain_boundary_zm
       component: z
 
 solver:

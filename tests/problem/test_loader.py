@@ -84,12 +84,12 @@ def _write_problem(path: Path) -> None:
             "reactions": [
                 {
                     "name": "top_force",
-                    "boundary": "top",
+                    "participant": "domain_boundary_zp",
                     "component": "z",
                 },
                 {
                     "name": "bottom_force",
-                    "boundary": "bottom",
+                    "participant": "domain_boundary_zm",
                     "component": "z",
                 },
             ],
@@ -200,11 +200,11 @@ def test_load_problem(tmp_path: Path) -> None:
     assert len(problem.output.reactions) == 2
 
     assert problem.output.reactions[0].name == "top_force"
-    assert problem.output.reactions[0].boundary == "top"
+    assert problem.output.reactions[0].participant == "domain_boundary_zp"
     assert problem.output.reactions[0].component == "z"
 
     assert problem.output.reactions[1].name == "bottom_force"
-    assert problem.output.reactions[1].boundary == "bottom"
+    assert problem.output.reactions[1].participant == "domain_boundary_zm"
     assert problem.output.reactions[1].component == "z"
 
 

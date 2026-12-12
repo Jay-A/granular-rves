@@ -162,31 +162,26 @@ class SolverController:
         mesh_data: Any,
         formulation: Any,
         plane: RigidPlane,
+        deformable_participant: str,
         contact_pair: Any,
+        rigid_participant: str | None = None,
     ) -> Any:
-        """Create and attach the configured rigid-plane contact contribution."""
-        deformable_participant = next(
-            participant
-            for participant in contact_pair.participants
-            if participant != self.problem.loading.driver
-        )
+        """Create and attach one configured rigid-plane contact contribution."""
+        prefix = f"{self.problem.geometry.name}."
 
-        if "." not in deformable_participant:
+        if not deformable_participant.startswith(prefix):
             raise ValueError(
-                "The deformable contact participant must "
-                "use the 'geometry.boundary' form; got "
+                "The deformable contact participant must identify the "
+                f"configured geometry {self.problem.geometry.name!r}; got "
                 f"{deformable_participant!r}."
             )
 
-        geometry_name, boundary_name = deformable_participant.split(".", 1)
+        boundary_name = deformable_participant[len(prefix):]
 
-        if geometry_name != self.problem.geometry.name:
-            raise ValueError(
-                f"Contact participant geometry {geometry_name!r} does not "
-                f"match the configured geometry {self.problem.geometry.name!r}."
-            )
-
-        if not boundary_name or boundary_name not in self.problem.boundary.boundaries:
+        if (
+            not boundary_name
+            or boundary_name not in self.problem.boundary.boundaries
+        ):
             raise ValueError(
                 f"Contact boundary {boundary_name!r} is "
                 "not declared in the boundary registry."
@@ -204,6 +199,7 @@ class SolverController:
                 boundary_name=boundary_name,
                 plane=plane,
                 law=contact_law,
+                participant=rigid_participant,
             )
         elif law_type == "rough":
             contact_law = RoughContact(
@@ -218,6 +214,7 @@ class SolverController:
                 boundary_name=boundary_name,
                 plane=plane,
                 law=contact_law,
+                participant=rigid_participant,
             )
         else:
             raise ValueError(f"Unsupported contact law: {law_type!r}.")
@@ -343,6 +340,12 @@ class SolverController:
                             "Driver loading component must be one of x, y, or z."
                         )
 
+                    if problem.contact is None or not problem.contact.pairs:
+                        raise ValueError(
+                            "Driver loading requires at least one configured "
+                            "rigid-plane contact pair."
+                        )
+
                     x0 = np.asarray(
                         problem.geometry.parameters["x0"],
                         dtype=float,
@@ -359,39 +362,111 @@ class SolverController:
                             "Cylinder axis must have nonzero length."
                         )
 
+                    if not np.isclose(
+                        abs(cylinder_axis[2]),
+                        axis_length,
+                    ):
+                        raise NotImplementedError(
+                            "The first multi-plane contact implementation "
+                            "supports cylinders aligned with the global z-axis."
+                        )
+
                     final_displacement = np.zeros(3)
                     component_index = ("x", "y", "z").index(
                         problem.loading.component
                     )
                     final_displacement[component_index] = problem.loading.value
 
-                    driver_plane = RigidPlane(
-                        initial_point=x1,
-                        normal=-cylinder_axis / axis_length,
-                        final_displacement=final_displacement,
-                    )
-                    rigid_planes = (driver_plane,)
+                    plane_definitions = {
+                        "domain_boundary_zp": (
+                            x0 if x0[2] > x1[2] else x1,
+                            np.array([0.0, 0.0, -1.0]),
+                        ),
+                        "domain_boundary_zm": (
+                            x0 if x0[2] < x1[2] else x1,
+                            np.array([0.0, 0.0, 1.0]),
+                        ),
+                    }
 
-                    if problem.contact is not None:
-                        matching_pairs = [
-                            pair
-                            for pair in problem.contact.pairs
-                            if problem.loading.driver in pair.participants
+                    rigid_plane_list = []
+                    seen_plane_ids = set()
+                    driver_pair_count = 0
+
+                    for contact_pair in problem.contact.pairs:
+                        participants = contact_pair.participants
+
+                        if len(participants) != 2 or len(set(participants)) != 2:
+                            raise ValueError(
+                                "Each contact pair must contain exactly two "
+                                f"distinct participants; got {participants!r}."
+                            )
+
+                        deformable_participants = [
+                            participant
+                            for participant in participants
+                            if participant.startswith(
+                                f"{problem.geometry.name}."
+                            )
+                        ]
+                        plane_participants = [
+                            participant
+                            for participant in participants
+                            if participant in plane_definitions
                         ]
 
-                        if len(matching_pairs) > 1:
-                            raise NotImplementedError(
-                                "The first contact implementation supports "
-                                "one contact pair per moving rigid plane."
+                        if (
+                            len(deformable_participants) != 1
+                            or len(plane_participants) != 1
+                        ):
+                            raise ValueError(
+                                "Each contact pair must contain exactly one "
+                                "deformable geometry boundary and one supported "
+                                f"rigid plane; got {participants!r}."
                             )
 
-                        if matching_pairs:
-                            self._create_contact_contribution(
-                                mesh_data,
-                                formulation,
-                                driver_plane,
-                                matching_pairs[0],
+                        deformable_participant = deformable_participants[0]
+                        plane_id = plane_participants[0]
+
+                        if plane_id in seen_plane_ids:
+                            raise ValueError(
+                                f"Rigid plane {plane_id!r} appears in more than "
+                                "one contact pair; this initial implementation "
+                                "requires unique plane participants."
                             )
+                        seen_plane_ids.add(plane_id)
+
+                        if plane_id == problem.loading.driver:
+                            driver_pair_count += 1
+                            plane_displacement = final_displacement
+                        else:
+                            plane_displacement = np.zeros(3)
+
+                        initial_point, normal = plane_definitions[plane_id]
+                        plane = RigidPlane(
+                            initial_point=initial_point,
+                            normal=normal,
+                            final_displacement=plane_displacement,
+                        )
+                        rigid_plane_list.append(plane)
+
+                        self._create_contact_contribution(
+                            mesh_data,
+                            formulation,
+                            plane,
+                            deformable_participant,
+                            contact_pair,
+                            rigid_participant=plane_id,
+                        )
+
+                    if driver_pair_count != 1:
+                        raise ValueError(
+                            "The loading.driver must identify exactly one "
+                            "configured contact plane; "
+                            f"found {driver_pair_count} matching pairs."
+                        )
+
+                    rigid_planes = tuple(rigid_plane_list)
+
                 stepper = LoadStepper(
                     solver=solver,
                     load_path=load_path,
