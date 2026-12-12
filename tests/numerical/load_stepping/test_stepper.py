@@ -161,3 +161,90 @@ def test_load_stepper_publishes_intermediate_states_only(
         [0.3, 0.6, 0.9]
     )
     assert stepper.load_factor == 1.0
+
+
+def test_load_stepper_updates_rigid_planes_before_equilibrium(
+    load_path: ProportionalLoadPath,
+) -> None:
+    """Update rigid-plane positions before every equilibrium solve."""
+    import numpy as np
+
+    from granular_rves.mechanics.contact import RigidPlane
+
+    plane = RigidPlane(
+        initial_point=np.array([0.0, 0.0, 1.0]),
+        normal=np.array([0.0, 0.0, -1.0]),
+        final_displacement=np.array([0.0, 0.0, -0.1]),
+    )
+
+    class PlaneRecordingSolver(FakeSolver):
+        def __init__(self, loading_value):
+            super().__init__(loading_value)
+            self.plane_positions = []
+
+        def solve(self, state):
+            self.plane_positions.append(plane.current_point)
+            return super().solve(state)
+
+    loading_value = FakeLoadingValue()
+    solver = PlaneRecordingSolver(loading_value)
+
+    stepper = LoadStepper(
+        solver=solver,
+        load_path=load_path,
+        loading_value=loading_value,
+        increment=0.5,
+        rigid_planes=(plane,),
+    )
+
+    stepper.solve(0)
+
+    expected_positions = [
+        [0.0, 0.0, 1.0],
+        [0.0, 0.0, 0.95],
+        [0.0, 0.0, 0.9],
+    ]
+    np.testing.assert_allclose(solver.plane_positions, expected_positions)
+
+
+def test_load_stepper_advances_rigid_plane_without_boundary_loading() -> None:
+    """Advance a rigid plane when no Dirichlet load path is present."""
+    import numpy as np
+
+    from granular_rves.mechanics.contact import RigidPlane
+
+    plane = RigidPlane(
+        initial_point=np.array([0.0, 0.0, 1.0]),
+        normal=np.array([0.0, 0.0, -1.0]),
+        final_displacement=np.array([0.0, 0.0, -0.1]),
+    )
+
+    class PlaneRecordingSolver:
+        def __init__(self):
+            self.plane_positions = []
+            self.reaction_history = []
+
+        def solve(self, state):
+            self.plane_positions.append(plane.current_point)
+            return state + 1
+
+    solver = PlaneRecordingSolver()
+    stepper = LoadStepper(
+        solver=solver,
+        load_path=None,
+        loading_value=None,
+        increment=0.5,
+        rigid_planes=(plane,),
+    )
+
+    final_state = stepper.solve(0)
+
+    assert final_state == 3
+    np.testing.assert_allclose(
+        solver.plane_positions,
+        [
+            [0.0, 0.0, 1.0],
+            [0.0, 0.0, 0.95],
+            [0.0, 0.0, 0.9],
+        ],
+    )

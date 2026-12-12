@@ -1,0 +1,107 @@
+# Finite-strain Mooney-Rivlin cylinder compression with frictionless contact.
+#
+# An analytical rigid plane is moved toward the specimen's top surface.
+# The plane motion is prescribed, while the specimen's top displacement
+# remains free to respond to the contact forces.
+#
+# The frictionless interface transmits compressive normal force and
+# permits tangential sliding. Contact uses a penalty approximation, so
+# some numerical penetration is possible.
+#
+# This example isolates the frictionless contact response for the
+# Mooney-Rivlin material model.
+
+name: mooney_rivlin_cylinder_compression_frictionless
+
+units:
+  length: mm
+  stress: MPa
+  force: N
+
+analysis:
+  type: steady
+
+geometry:
+  type: cylinder
+  x0: [0.0, 0.0, 0.0]
+  x1: [0.0, 0.0, 1.0]
+  radius: 1.0
+
+mesh:
+  size: 0.1
+
+mechanics:
+  kinematics:
+    finite_strain: {}
+  constitutive:
+    mooney_rivlin:
+      c10: 6944.444444444445
+      c01: 6944.444444444445
+      bulk_modulus: 32828.28282828283
+  balance:
+    momentum: {}
+
+boundary:
+  bottom:
+    face: bottom
+  top:
+    face: top
+  lateral:
+    face: lateral
+  dirichlet:
+    bottom:
+      component: z
+      value: 0.0
+
+constraints:
+  reference_boundary: bottom
+  rigid_body:
+    translation:
+      x: mean_zero
+      y: mean_zero
+    rotation:
+      z: mean_zero
+
+loading:
+  type: displacement
+  driver: domain_boundary_zp
+  component: z
+  value: -0.1
+
+contact:
+  pairs:
+    - participants:
+        - cylinder.top
+        - domain_boundary_zp
+      law:
+        type: frictionless
+        penalty_stiffness: 65000.0
+
+output:
+  directory: output/mooney_rivlin_cylinder_compression_frictionless
+  paraview:
+    enabled: true
+    fields:
+      - displacement
+      - infinitesimal_strain
+      - cauchy_stress
+      - von_mises_stress
+  reaction_history: true
+  reactions:
+    - name: top_force
+      boundary: top
+      component: z
+    - name: bottom_force
+      boundary: bottom
+      component: z
+
+solver:
+  nonlinear:
+    method: newton
+    maximum_iterations: 75
+    relative_tolerance: 1.0e-8
+    absolute_tolerance: 1.0e-10
+    line_search: none
+    check_deformation: true
+    deformation_quadrature_degree: 4
+    load_factor_increment: 0.05

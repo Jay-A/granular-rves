@@ -1,0 +1,116 @@
+# Finite-strain Neo-Hookean cylinder compression with rough contact.
+#
+# The specimen is compressed by moving an analytical rigid plane toward
+# its top surface. The plane is displacement-controlled; the specimen's
+# top displacement is not prescribed directly.
+#
+# The rough interface resists both normal penetration and tangential
+# relative motion. Its tangential penalty approximates sticking contact;
+# it is not a Coulomb friction or stick-slip model. As with the normal
+# penalty, the tangential constraint is approximate.
+#
+# This example can be compared with the frictionless variant to examine
+# the effect of suppressing tangential slip at the interface.
+
+name: neo_hookean_cylinder_compression_rough
+
+units:
+  length: mm
+  stress: MPa
+  force: N
+
+analysis:
+  type: steady
+
+geometry:
+  type: cylinder
+  x0: [0.0, 0.0, 0.0]
+  x1: [0.0, 0.0, 1.0]
+  radius: 0.5
+
+mesh:
+  size: 0.1
+
+mechanics:
+  kinematics:
+    finite_strain: {}
+  constitutive:
+    neo_hookean:
+      youngs_modulus: 65000.0
+      poisson_ratio: 0.44 # 0.17
+  balance:
+    momentum: {}
+
+boundary:
+  bottom:
+    face: bottom
+  top:
+    face: top
+  lateral:
+    face: lateral
+  dirichlet:
+    bottom:
+      component: z
+      value: 0.0
+
+constraints:
+  reference_boundary: bottom
+  rigid_body:
+    translation:
+      x: mean_zero
+      y: mean_zero
+    rotation:
+      z: mean_zero
+
+loading:
+  type: displacement
+  driver: domain_boundary_zp
+  component: z
+  value: -0.325
+
+contact:
+  pairs:
+    - participants:
+        - cylinder.top
+        - domain_boundary_zp
+      law:
+        type: rough
+        penalty_stiffness: 1500000.0
+        tangential_penalty_stiffness: 650000.0
+
+    - participants:
+        - cylinder.bottom
+        - domain_boundary_zm
+      law:
+        type: rough
+        penalty_stiffness: 1500000.0
+        tangential_penalty_stiffness: 1000000.0
+
+output:
+  directory: output/neo_hookean_cylinder_compression_rough
+  paraview:
+    enabled: true
+    fields:
+      - displacement
+      - infinitesimal_strain
+      - cauchy_stress
+      - von_mises_stress
+  reaction_history: true
+  reactions:
+    - name: top_force
+      boundary: top
+      component: z
+    - name: bottom_force
+      boundary: bottom
+      component: z
+
+solver:
+  nonlinear:
+    method: newton
+    maximum_iterations: 75
+    relative_tolerance: 1.0e-8
+    absolute_tolerance: 1.0e-10
+    line_search: none
+    check_deformation: true
+    deformation_quadrature_degree: 4
+    load_factor_increment: 0.025

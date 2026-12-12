@@ -6,9 +6,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
 from mpi4py import MPI
 from dolfinx import fem
 
+from granular_rves.mechanics.contact import RigidPlane
+from granular_rves.mechanics.contact.frictionless import FrictionlessContact
+from granular_rves.mechanics.contact.rough import RoughContact
 from granular_rves.mechanics.constitutive.linear_elastic import LinearElastic
 from granular_rves.mechanics.constitutive.neo_hookean import NeoHookean
 from granular_rves.mechanics.constitutive.mooney_rivlin import MooneyRivlin
@@ -17,6 +21,10 @@ from granular_rves.mechanics.kinematics.small_strain import SmallStrainKinematic
 from granular_rves.numerical.boundary.dirichlet import create_dirichlet_bcs
 from granular_rves.numerical.boundary.reference import create_boundary_measure
 from granular_rves.numerical.formulation.elasticity import ElasticityFormulation
+from granular_rves.numerical.formulation.contact import (
+    FrictionlessContactContribution,
+    RoughContactContribution,
+)
 from granular_rves.numerical.formulation.hyperelasticity import (
     HyperelasticityFormulation,
 )
@@ -149,6 +157,74 @@ class SolverController:
             f"{kinematics_name!r} with {constitutive_name!r}."
         )
 
+    def _create_contact_contribution(
+        self,
+        mesh_data: Any,
+        formulation: Any,
+        plane: RigidPlane,
+        contact_pair: Any,
+    ) -> Any:
+        """Create and attach the configured rigid-plane contact contribution."""
+        deformable_participant = next(
+            participant
+            for participant in contact_pair.participants
+            if participant != self.problem.loading.driver
+        )
+
+        if "." not in deformable_participant:
+            raise ValueError(
+                "The deformable contact participant must "
+                "use the 'geometry.boundary' form; got "
+                f"{deformable_participant!r}."
+            )
+
+        geometry_name, boundary_name = deformable_participant.split(".", 1)
+
+        if geometry_name != self.problem.geometry.name:
+            raise ValueError(
+                f"Contact participant geometry {geometry_name!r} does not "
+                f"match the configured geometry {self.problem.geometry.name!r}."
+            )
+
+        if not boundary_name or boundary_name not in self.problem.boundary.boundaries:
+            raise ValueError(
+                f"Contact boundary {boundary_name!r} is "
+                "not declared in the boundary registry."
+            )
+
+        law_type = contact_pair.law.get("type")
+
+        if law_type == "frictionless":
+            contact_law = FrictionlessContact(
+                penalty_stiffness=contact_pair.law["penalty_stiffness"],
+            )
+            contribution = FrictionlessContactContribution(
+                mesh_data=mesh_data,
+                boundary=self.problem.boundary,
+                boundary_name=boundary_name,
+                plane=plane,
+                law=contact_law,
+            )
+        elif law_type == "rough":
+            contact_law = RoughContact(
+                penalty_stiffness=contact_pair.law["penalty_stiffness"],
+                tangential_penalty_stiffness=contact_pair.law[
+                    "tangential_penalty_stiffness"
+                ],
+            )
+            contribution = RoughContactContribution(
+                mesh_data=mesh_data,
+                boundary=self.problem.boundary,
+                boundary_name=boundary_name,
+                plane=plane,
+                law=contact_law,
+            )
+        else:
+            raise ValueError(f"Unsupported contact law: {law_type!r}.")
+
+        formulation.add_contact_contribution(contribution)
+        return contribution
+
     def _solve_steady(self) -> SolverResult:
         """Build and solve the configured steady-state problem."""
         problem = self.problem
@@ -180,8 +256,13 @@ class SolverController:
             function_space=formulation.function_space,
             boundary=problem.boundary,
             values=(
-                {problem.loading.boundary: problem.loading.value}
-                if problem.loading is not None
+                {
+                    problem.loading.boundary: problem.loading.value,
+                }
+                if (
+                    problem.loading is not None
+                    and problem.loading.boundary is not None
+                )
                 else None
             ),
             loading=problem.loading,
@@ -239,18 +320,82 @@ class SolverController:
 
             if self.output_manager is not None:
                 self.output_manager.initialize(
-                mesh_data, state.displacement, formulation.constitutive
-            )
+                    mesh_data,
+                    state.displacement,
+                    formulation.constitutive,
+                )
 
             if problem.loading is not None:
-                load_path = ProportionalLoadPath(
-                    boundary=problem.loading.boundary,
-                    target_value=problem.loading.value,
-                )
+                load_path = None
+                loading_value = None
+                rigid_planes = ()
+
+                if problem.loading.boundary is not None:
+                    load_path = ProportionalLoadPath(
+                        boundary=problem.loading.boundary,
+                        target_value=problem.loading.value,
+                    )
+                    loading_value = value_functions[problem.loading.boundary]
+
+                elif problem.loading.driver is not None:
+                    if problem.loading.component not in ("x", "y", "z"):
+                        raise ValueError(
+                            "Driver loading component must be one of x, y, or z."
+                        )
+
+                    x0 = np.asarray(
+                        problem.geometry.parameters["x0"],
+                        dtype=float,
+                    )
+                    x1 = np.asarray(
+                        problem.geometry.parameters["x1"],
+                        dtype=float,
+                    )
+                    cylinder_axis = x1 - x0
+                    axis_length = np.linalg.norm(cylinder_axis)
+
+                    if axis_length == 0.0:
+                        raise ValueError(
+                            "Cylinder axis must have nonzero length."
+                        )
+
+                    final_displacement = np.zeros(3)
+                    component_index = ("x", "y", "z").index(
+                        problem.loading.component
+                    )
+                    final_displacement[component_index] = problem.loading.value
+
+                    driver_plane = RigidPlane(
+                        initial_point=x1,
+                        normal=-cylinder_axis / axis_length,
+                        final_displacement=final_displacement,
+                    )
+                    rigid_planes = (driver_plane,)
+
+                    if problem.contact is not None:
+                        matching_pairs = [
+                            pair
+                            for pair in problem.contact.pairs
+                            if problem.loading.driver in pair.participants
+                        ]
+
+                        if len(matching_pairs) > 1:
+                            raise NotImplementedError(
+                                "The first contact implementation supports "
+                                "one contact pair per moving rigid plane."
+                            )
+
+                        if matching_pairs:
+                            self._create_contact_contribution(
+                                mesh_data,
+                                formulation,
+                                driver_plane,
+                                matching_pairs[0],
+                            )
                 stepper = LoadStepper(
                     solver=solver,
                     load_path=load_path,
-                    loading_value=value_functions[problem.loading.boundary],
+                    loading_value=loading_value,
                     increment=nonlinear_settings.load_factor_increment,
                     on_converged=(
                         lambda converged_state, load_factor:
@@ -259,6 +404,7 @@ class SolverController:
                             load_factor,
                         )
                     ) if self.output_manager is not None else None,
+                    rigid_planes=rigid_planes,
                 )
                 state = stepper.solve(state)
             else:
@@ -271,11 +417,14 @@ class SolverController:
             initial_displacement = fem.Function(formulation.function_space)
             if self.output_manager is not None:
                 self.output_manager.initialize(
-                mesh_data, initial_displacement, formulation.constitutive
-            )
+                    mesh_data,
+                    initial_displacement,
+                    formulation.constitutive,
+                )
 
             solution = solver.solve()
             constraint_multipliers = solver.constraint_multipliers
+
         self.report("Steady-state solve completed.")
 
         return SolverResult(

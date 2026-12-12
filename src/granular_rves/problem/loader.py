@@ -23,6 +23,8 @@ from granular_rves.problem.definition import (
     BoundaryConditionDefinition,
     BoundaryDefinition,
     ConstitutiveDefinition,
+    ContactDefinition,
+    ContactPairDefinition,
     DirichletBoundaryDefinition,
     KinematicsDefinition,
     LoadingDefinition,
@@ -148,6 +150,7 @@ def _build_problem_definition(
     geometry = _build_geometry(geometry_data)
     mechanics = _build_mechanics(mechanics_data)
     boundary = _build_boundary(boundary_data)
+    contact = _build_contact(data.get("contact"))
     constraints = _build_constraints(data.get("constraints"))
     solver = _build_solver(data.get("solver"))
     loading = _build_loading(loading_data)
@@ -156,6 +159,7 @@ def _build_problem_definition(
         boundary=boundary,
         constraints=constraints,
         loading=loading,
+        contact=contact,
     )
 
     if not isinstance(output_data, dict):
@@ -242,6 +246,7 @@ def _build_problem_definition(
             reactions=reaction_definitions,
         ),
         solver=solver,
+        contact=contact,
     )
 
 
@@ -249,26 +254,10 @@ def _validate_boundary_references(
     boundary: BoundaryConditionDefinition,
     constraints: RigidBodyConstraintDefinition,
     loading: LoadingDefinition,
+    contact: ContactDefinition | None,
 ) -> None:
-    """Validate problem-level references to declared boundaries.
-
-    Parameters
-    ----------
-    boundary
-        Problem boundary registry.
-    constraints
-        Rigid-body constraint definition.
-    loading
-        Loading definition.
-
-    Raises
-    ------
-    ValueError
-        If ``constraints.reference_boundary`` or ``loading.boundary``
-        refers to a problem boundary that is not declared.
-    """
+    """Validate problem-level references to boundaries and contact drivers."""
     declared_boundaries = boundary.boundaries
-
     reference_boundary = constraints.reference_boundary
 
     if (
@@ -281,11 +270,28 @@ def _validate_boundary_references(
             "in the problem boundary registry."
         )
 
-    if loading.boundary not in declared_boundaries:
-        raise ValueError(
-            f"loading.boundary {loading.boundary!r} is not declared "
-            "in the problem boundary registry."
-        )
+    if loading.boundary is not None:
+        if loading.boundary not in declared_boundaries:
+            raise ValueError(
+                f"loading.boundary {loading.boundary!r} is not declared "
+                "in the problem boundary registry."
+            )
+
+    if loading.driver is not None:
+        contact_participants = set()
+        if contact is not None:
+            contact_participants = {
+                participant
+                for pair in contact.pairs
+                for participant in pair.participants
+            }
+
+        if loading.driver not in contact_participants:
+            raise ValueError(
+                f"loading.driver {loading.driver!r} is not declared "
+                "in any contact pair."
+            )
+
 
 
 def _build_solver(data: dict[str, Any] | None) -> SolverDefinition:
@@ -549,6 +555,116 @@ def _parse_constraint_mode(
         ) from exc
 
 
+def _build_contact(
+    data: dict[str, Any] | None,
+) -> ContactDefinition | None:
+    """Construct configured contact interaction pairs."""
+    import math
+    from numbers import Real
+
+    if data is None:
+        return None
+
+    if not isinstance(data, dict):
+        raise ValueError("contact must be a YAML mapping.")
+
+    if "pairs" not in data:
+        raise ValueError("Missing required contact field: 'pairs'.")
+
+    pairs_data = data["pairs"]
+    if not isinstance(pairs_data, list):
+        raise ValueError("contact.pairs must be a YAML list.")
+
+    supported_laws = {"frictionless", "rough"}
+    pairs = []
+
+    for index, pair_data in enumerate(pairs_data):
+        pair_label = f"contact.pairs[{index}]"
+
+        if not isinstance(pair_data, dict):
+            raise ValueError(f"{pair_label} must be a YAML mapping.")
+
+        participants = pair_data.get("participants")
+        if not isinstance(participants, list) or len(participants) != 2:
+            raise ValueError(
+                f"{pair_label}.participants must contain exactly two names."
+            )
+
+        if any(
+            not isinstance(name, str) or not name.strip()
+            for name in participants
+        ):
+            raise ValueError(
+                f"{pair_label}.participants entries must be non-empty strings."
+            )
+
+        if participants[0] == participants[1]:
+            raise ValueError(
+                f"{pair_label}.participants must identify two distinct entities."
+            )
+
+        law_data = pair_data.get("law")
+        if not isinstance(law_data, dict):
+            raise ValueError(f"{pair_label}.law must be a YAML mapping.")
+
+        law_type = law_data.get("type")
+        if not isinstance(law_type, str):
+            raise ValueError(f"{pair_label}.law.type must be a string.")
+
+        if law_type not in supported_laws:
+            raise ValueError(
+                f"Unsupported contact law {law_type!r} in {pair_label}. "
+                f"Expected one of {tuple(sorted(supported_laws))}."
+            )
+
+        normalized_law = dict(law_data)
+
+        if law_type == "frictionless":
+            penalty_stiffness = law_data.get("penalty_stiffness")
+
+            if (
+                isinstance(penalty_stiffness, bool)
+                or not isinstance(penalty_stiffness, Real)
+                or not math.isfinite(penalty_stiffness)
+                or penalty_stiffness <= 0.0
+            ):
+                raise ValueError(
+                    f"{pair_label}.law.penalty_stiffness must be "
+                    "a positive finite number."
+                )
+
+            normalized_law["penalty_stiffness"] = float(penalty_stiffness)
+
+        elif law_type == "rough":
+            for stiffness_name in (
+                "penalty_stiffness",
+                "tangential_penalty_stiffness",
+            ):
+                stiffness = law_data.get(stiffness_name)
+
+                if (
+                    isinstance(stiffness, bool)
+                    or not isinstance(stiffness, Real)
+                    or not math.isfinite(stiffness)
+                    or stiffness <= 0.0
+                ):
+                    raise ValueError(
+                        f"{pair_label}.law.{stiffness_name} must be "
+                        "a positive finite number."
+                    )
+
+                normalized_law[stiffness_name] = float(stiffness)
+
+        pairs.append(
+            ContactPairDefinition(
+                participants=tuple(participants),
+                law=normalized_law,
+            )
+        )
+
+    return ContactDefinition(pairs=tuple(pairs))
+
+
 def _build_boundary(
     data: dict[str, Any],
 ) -> BoundaryConditionDefinition:
@@ -661,36 +777,12 @@ def _build_boundary(
 def _build_loading(
     data: dict[str, Any],
 ) -> LoadingDefinition:
-    """Construct the configured loading definition.
-
-    Parameters
-    ----------
-    data
-        Parsed ``loading`` section from the YAML problem definition.
-
-    Returns
-    -------
-    LoadingDefinition
-        Structured loading configuration.
-
-    Raises
-    ------
-    ValueError
-        If the loading configuration is malformed or required fields
-        are missing.
-
-    Notes
-    -----
-    Validation that ``boundary`` refers to a declared problem boundary
-    is performed by :func:`_validate_boundary_references`, because that
-    requires the complete problem boundary registry.
-    """
+    """Construct the configured loading definition."""
     if not isinstance(data, dict):
         raise ValueError("loading must be a YAML mapping.")
 
     try:
         loading_type = data["type"]
-        boundary = data["boundary"]
         component = data["component"]
         value = data["value"]
     except KeyError as exc:
@@ -698,17 +790,30 @@ def _build_loading(
             f"Missing required loading field: {exc.args[0]!r}."
         ) from exc
 
-    if not isinstance(boundary, str):
+    boundary = data.get("boundary")
+    driver = data.get("driver")
+
+    if (boundary is None) == (driver is None):
+        raise ValueError(
+            "Exactly one of loading.boundary or loading.driver "
+            "must be specified."
+        )
+
+    if boundary is not None and not isinstance(boundary, str):
         raise ValueError("loading.boundary must be a string.")
+
+    if driver is not None and not isinstance(driver, str):
+        raise ValueError("loading.driver must be a string.")
 
     if not isinstance(component, str):
         raise ValueError("loading.component must be a string.")
 
     return LoadingDefinition(
         type=str(loading_type),
-        boundary=boundary,
         component=component,
         value=float(value),
+        boundary=boundary,
+        driver=driver,
     )
 
 

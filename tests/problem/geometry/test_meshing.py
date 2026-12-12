@@ -101,3 +101,38 @@ def test_create_mesh_cylinder() -> None:
         mesh.geometry.x,
         original_coordinates,
     )
+
+
+def test_create_mesh_box() -> None:
+    """Test DOLFINx mesh creation and boundary tags for a box."""
+    from granular_rves.problem.geometry.geometry_types.box import Box
+
+    geometry = Box(
+        x0=(0.0, 0.0, 0.0),
+        x1=(2.0, 3.0, 4.0),
+    )
+
+    mesh_data = create_mesh(
+        [geometry],
+        MeshSettings(characteristic_length=0.5),
+    )
+
+    mesh = mesh_data.mesh
+
+    assert mesh.geometry.dim == 3
+    assert mesh.topology.dim == 3
+    assert mesh_data.facet_tags is not None
+
+    physical_groups = mesh_data.physical_groups
+    face_names = ("xm", "xp", "ym", "yp", "zm", "zp")
+
+    assert "volume" in physical_groups
+
+    for face_name in face_names:
+        assert face_name in physical_groups
+        assert physical_groups[face_name].dim == 2
+
+        face_tag = physical_groups[face_name].tag
+        assert mesh_data.facet_tags.find(face_tag).size > 0
+
+    assert physical_groups["volume"].dim == 3

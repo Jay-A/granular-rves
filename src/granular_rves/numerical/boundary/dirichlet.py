@@ -1,9 +1,7 @@
 """Construction of numerical Dirichlet boundary conditions.
 
 This module translates problem-level Dirichlet boundary definitions into
-DOLFINx boundary-condition objects. It resolves named problem boundaries
-through the generic boundary registry and the physical groups produced by
-the mesh-generation layer.
+DOLFINx boundary-condition objects.
 """
 
 from __future__ import annotations
@@ -14,6 +12,7 @@ from typing import Any
 import numpy as np
 from dolfinx import default_scalar_type, fem
 
+from granular_rves.numerical.boundary.facets import resolve_boundary_facets
 from granular_rves.problem.definition import BoundaryConditionDefinition
 
 _COMPONENT_INDICES = {
@@ -34,7 +33,7 @@ def locate_dirichlet_dofs(
     Parameters
     ----------
     mesh_data
-        DOLFINx ``MeshData`` associated with the finite-element mesh.
+        DOLFINx mesh data associated with the finite-element mesh.
     function_space
         Vector-valued displacement function space.
     boundary
@@ -48,43 +47,18 @@ def locate_dirichlet_dofs(
         Pairs containing the constrained displacement component and the
         corresponding unrolled DOF indices.
     """
-    if boundary_name not in boundary.boundaries:
-        raise ValueError(
-            f"Problem boundary {boundary_name!r} is not declared "
-            "in the boundary registry.",
-        )
-
     if boundary_name not in boundary.dirichlet:
         raise ValueError(
-            f"Boundary {boundary_name!r} has no Dirichlet definition.",
+            f"Boundary {boundary_name!r} has no Dirichlet definition."
         )
 
-    mesh = mesh_data.mesh
-    facet_tags = mesh_data.facet_tags
-    physical_groups = mesh_data.physical_groups
-
-    problem_boundary = boundary.boundaries[boundary_name]
     definition = boundary.dirichlet[boundary_name]
-    geometry_face = problem_boundary.face
-
-    try:
-        physical_group = physical_groups[geometry_face]
-    except KeyError as exc:
-        raise ValueError(
-            f"Geometry face {geometry_face!r}, associated with "
-            f"Dirichlet boundary {boundary_name!r}, is not present "
-            "in the mesh physical groups.",
-        ) from exc
-
-    expected_dimension = mesh.topology.dim - 1
-
-    if physical_group.dim != expected_dimension:
-        raise ValueError(
-            f"Geometry face {geometry_face!r}, associated with "
-            f"Dirichlet boundary {boundary_name!r}, has geometric "
-            f"dimension {physical_group.dim}, but boundary facets "
-            f"have dimension {expected_dimension}.",
-        )
+    physical_group, facets = resolve_boundary_facets(
+        mesh_data,
+        boundary,
+        boundary_name,
+    )
+    mesh = mesh_data.mesh
 
     try:
         component = _COMPONENT_INDICES[definition.component]
@@ -93,22 +67,13 @@ def locate_dirichlet_dofs(
             f"Unknown displacement component "
             f"{definition.component!r} for Dirichlet boundary "
             f"{boundary_name!r}. Expected one of "
-            f"{tuple(_COMPONENT_INDICES)}.",
+            f"{tuple(_COMPONENT_INDICES)}."
         ) from exc
 
     if component >= mesh.geometry.dim:
         raise ValueError(
             f"Displacement component {definition.component!r} is "
-            f"not available on a {mesh.geometry.dim}D mesh.",
-        )
-
-    facets = facet_tags.find(physical_group.tag)
-
-    if facets.size == 0:
-        raise ValueError(
-            f"Geometry face {geometry_face!r}, associated with "
-            f"Dirichlet boundary {boundary_name!r}, has no tagged "
-            "facets.",
+            f"not available on a {mesh.geometry.dim}D mesh."
         )
 
     subspace = function_space.sub(component)
@@ -138,15 +103,13 @@ def create_dirichlet_bcs(
     """Create DOLFINx Dirichlet boundary conditions.
 
     Problem-level Dirichlet definitions identify named problem boundaries
-    and displacement components. The named problem boundaries are resolved
-    through the generic boundary registry to geometry faces, which are then
-    resolved through the mesh physical groups and facet tags.
+    and displacement components. Boundary names are resolved to tagged
+    mesh facets by the shared numerical boundary resolver.
 
     Parameters
     ----------
     mesh_data
-        DOLFINx ``MeshData`` returned by the mesh-generation layer. It
-        must provide ``mesh``, ``facet_tags``, and ``physical_groups``.
+        DOLFINx mesh data returned by the mesh-generation layer.
     function_space
         Vector-valued DOLFINx function space on ``mesh_data.mesh``.
     boundary
@@ -155,6 +118,12 @@ def create_dirichlet_bcs(
         Current values for loading-controlled constraints. Keys are
         problem boundary names. A value is required only when the
         corresponding Dirichlet definition has ``value=None``.
+    loading
+        Optional displacement loading definition, treated as a
+        prescribed Dirichlet condition.
+    value_functions
+        Optional dictionary populated with mutable DOLFINx constants
+        for the prescribed boundary values.
 
     Returns
     -------
@@ -173,47 +142,25 @@ def create_dirichlet_bcs(
         values = {}
 
     mesh = mesh_data.mesh
-    facet_tags = mesh_data.facet_tags
-    physical_groups = mesh_data.physical_groups
-
     bcs: list[Any] = []
 
     definitions = dict(boundary.dirichlet)
 
     # A displacement loading is also a prescribed Dirichlet condition.
     # Add it when it is not already declared in boundary.dirichlet.
-    if loading is not None and loading.boundary not in definitions:
+    if (
+        loading is not None
+        and loading.boundary is not None
+        and loading.boundary not in definitions
+    ):
         definitions[loading.boundary] = loading
 
     for boundary_name, definition in definitions.items():
-        try:
-            problem_boundary = boundary.boundaries[boundary_name]
-        except KeyError as exc:
-            raise ValueError(
-                f"Dirichlet boundary {boundary_name!r} is not declared "
-                "in the problem boundary registry."
-            ) from exc
-
-        geometry_face = problem_boundary.face
-
-        try:
-            physical_group = physical_groups[geometry_face]
-        except KeyError as exc:
-            raise ValueError(
-                f"Geometry face {geometry_face!r}, associated with "
-                f"Dirichlet boundary {boundary_name!r}, is not present "
-                "in the mesh physical groups."
-            ) from exc
-
-        expected_dimension = mesh.topology.dim - 1
-
-        if physical_group.dim != expected_dimension:
-            raise ValueError(
-                f"Geometry face {geometry_face!r}, associated with "
-                f"Dirichlet boundary {boundary_name!r}, has geometric "
-                f"dimension {physical_group.dim}, but boundary facets "
-                f"have dimension {expected_dimension}."
-            )
+        _, facets = resolve_boundary_facets(
+            mesh_data,
+            boundary,
+            boundary_name,
+        )
 
         try:
             component = _COMPONENT_INDICES[definition.component]
@@ -243,15 +190,6 @@ def create_dirichlet_bcs(
         else:
             value = definition.value
 
-        facets = facet_tags.find(physical_group.tag)
-
-        if facets.size == 0:
-            raise ValueError(
-                f"Geometry face {geometry_face!r}, associated with "
-                f"Dirichlet boundary {boundary_name!r}, has no tagged "
-                "facets."
-            )
-
         subspace = function_space.sub(component)
 
         dofs = fem.locate_dofs_topological(
@@ -277,5 +215,3 @@ def create_dirichlet_bcs(
         )
 
     return bcs
-
-

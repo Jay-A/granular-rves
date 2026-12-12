@@ -5,6 +5,10 @@ spack:
   - gmsh~med~fltk+opencascade
   - py-gmsh
   - py-fenics-dolfinx@0.11.0.post0+petsc4py~slepc4py
+  - fenics-dolfinx@0.11.0.post0+adios2+petsc
+  - "py-pyyaml@6:"
+  - "py-pytest@8:"
+
   repos:
   - ../spack/repo
 
@@ -14,6 +18,10 @@ spack:
   view: true
 
   packages:
+    adios2:
+      require:
+      - '@2.12.1 +mpi ~fortran ~libcatalyst ~sst ~blosc2 ~mgard ~sz ~sz3 ~zfp ~xrootd ~png'
+
     gcc:
       externals:
       - spec: gcc@15.2.0 languages:='c,c++,fortran'
@@ -34,7 +42,5 @@ spack:
   config:
     build_jobs: 2
     install_tree:
-      root: /home/jayma/github/granular-rves/.spack/opt/spack
-
-
-    build_stage: [/home/jayma/github/granular-rves/environment/spack-stage]
+      root: /home/jayma/spack/opt/spack
+    build_stage: [/home/jayma/spack/stage]

@@ -1,0 +1,97 @@
+# Finite-strain Mooney-Rivlin cylinder compression.
+#
+# The specimen is compressed by directly prescribing the vertical
+# displacement of its top boundary. This is displacement-controlled
+# loading of the deformable specimen itself, rather than contact with
+# a separately moving rigid surface.
+#
+# This example provides the Mooney-Rivlin baseline for comparison with
+# its frictionless and rough rigid-driver contact variants.
+
+name: mooney_rivlin_cylinder_compression_base
+
+units:
+  length: mm
+  stress: MPa
+  force: N
+
+analysis:
+  type: steady
+
+geometry:
+  type: cylinder
+  x0: [0.0, 0.0, 0.0]
+  x1: [0.0, 0.0, 1.0]
+  radius: 1.0
+
+mesh:
+  size: 0.1
+
+mechanics:
+  kinematics:
+    finite_strain: {}
+  constitutive:
+    mooney_rivlin:
+      c10: 6944.444444444445
+      c01: 6944.444444444445
+      bulk_modulus: 32828.28282828283
+  balance:
+    momentum: {}
+
+boundary:
+  bottom:
+    face: bottom
+  top:
+    face: top
+  lateral:
+    face: lateral
+  dirichlet:
+    bottom:
+      component: z
+      value: 0.0
+    top:
+      component: z
+
+constraints:
+  reference_boundary: bottom
+  rigid_body:
+    translation:
+      x: mean_zero
+      y: mean_zero
+    rotation:
+      z: mean_zero
+
+loading:
+  type: displacement
+  boundary: top
+  component: z
+  value: -0.1
+
+output:
+  directory: output/mooney_rivlin_cylinder_compression_base
+  paraview:
+    enabled: true
+    fields:
+      - displacement
+      - infinitesimal_strain
+      - cauchy_stress
+      - von_mises_stress
+  reaction_history: true
+  reactions:
+    - name: top_force
+      boundary: top
+      component: z
+    - name: bottom_force
+      boundary: bottom
+      component: z
+
+solver:
+  nonlinear:
+    method: newton
+    maximum_iterations: 75
+    relative_tolerance: 1.0e-8
+    absolute_tolerance: 1.0e-10
+    line_search: none
+    check_deformation: true
+    deformation_quadrature_degree: 4
+    load_factor_increment: 0.05

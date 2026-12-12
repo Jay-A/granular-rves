@@ -1,0 +1,106 @@
+# Finite-strain Neo-Hookean cylinder compression with frictionless contact.
+#
+# The specimen is compressed by moving an analytical rigid plane toward
+# its top surface. The plane is displacement-controlled, but the
+# specimen's top displacement is not prescribed directly.
+#
+# The frictionless interface transfers compressive normal force while
+# allowing tangential sliding. Contact is represented by a penalty law,
+# so a small amount of numerical penetration may occur.
+#
+# This example demonstrates contact between a deformable specimen and
+# an independently moving rigid boundary.
+
+name: neo_hookean_cylinder_compression_frictionless
+
+units:
+  length: mm
+  stress: MPa
+  force: N
+
+analysis:
+  type: steady
+
+geometry:
+  type: cylinder
+  x0: [0.0, 0.0, 0.0]
+  x1: [0.0, 0.0, 1.0]
+  radius: 1.0
+
+mesh:
+  size: 0.1
+
+mechanics:
+  kinematics:
+    finite_strain: {}
+  constitutive:
+    neo_hookean:
+      youngs_modulus: 65000.0
+      poisson_ratio: 0.17
+  balance:
+    momentum: {}
+
+boundary:
+  bottom:
+    face: bottom
+  top:
+    face: top
+  lateral:
+    face: lateral
+  dirichlet:
+    bottom:
+      component: z
+      value: 0.0
+
+constraints:
+  reference_boundary: bottom
+  rigid_body:
+    translation:
+      x: mean_zero
+      y: mean_zero
+    rotation:
+      z: mean_zero
+
+loading:
+  type: displacement
+  driver: domain_boundary_zp
+  component: z
+  value: -0.1
+
+contact:
+  pairs:
+    - participants:
+        - cylinder.top
+        - domain_boundary_zp
+      law:
+        type: frictionless
+        penalty_stiffness: 25000000.0
+
+output:
+  directory: output/neo_hookean_cylinder_compression_frictionless
+  paraview:
+    enabled: true
+    fields:
+      - displacement
+      - infinitesimal_strain
+      - cauchy_stress
+      - von_mises_stress
+  reaction_history: true
+  reactions:
+    - name: top_force
+      boundary: top
+      component: z
+    - name: bottom_force
+      boundary: bottom
+      component: z
+
+solver:
+  nonlinear:
+    method: newton
+    maximum_iterations: 75
+    relative_tolerance: 1.0e-8
+    absolute_tolerance: 1.0e-10
+    line_search: none
+    check_deformation: true
+    deformation_quadrature_degree: 4
+    load_factor_increment: 0.05

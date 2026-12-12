@@ -1,0 +1,85 @@
+# Small-strain linear-elastic cylinder compression.
+#
+# A cylindrical specimen is compressed by prescribing the vertical
+# displacement of its top boundary. The bottom is fixed vertically,
+# while rigid-body constraints remove remaining in-plane translation
+# and rotation modes.
+#
+# This is the reference example for the small-strain material model.
+# No explicit contact interface or rigid driver is used.
+
+name: example_base
+
+units:
+  length: mm
+  stress: MPa
+  force: N
+
+analysis:
+  type: steady
+
+geometry:
+  type: cylinder
+  x0: [0.0, 0.0, 0.0]
+  x1: [0.0, 0.0, 1.0]
+  radius: 1.0
+
+mesh:
+  size: 0.1
+
+mechanics:
+  kinematics:
+    small_strain: {}
+  constitutive:
+    linear_elastic:
+      youngs_modulus: 65000.0
+      poisson_ratio: 0.17
+  balance:
+    momentum: {}
+
+boundary:
+  bottom:
+    face: bottom
+  top:
+    face: top
+  lateral:
+    face: lateral
+  dirichlet:
+    bottom:
+      component: z
+      value: 0.0
+    top:
+      component: z
+
+constraints:
+  reference_boundary: bottom
+  rigid_body:
+    translation:
+      x: mean_zero
+      y: mean_zero
+    rotation:
+      z: mean_zero
+
+loading:
+  type: displacement
+  boundary: top
+  component: z
+  value: -0.05
+
+output:
+  directory: output/example_base
+  paraview:
+    enabled: true
+    fields:
+      - displacement
+      - infinitesimal_strain
+      - cauchy_stress
+      - von_mises_stress
+  reaction_history: true
+  reactions:
+    - name: top_force
+      boundary: top
+      component: z
+    - name: bottom_force
+      boundary: bottom
+      component: z

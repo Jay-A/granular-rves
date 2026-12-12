@@ -492,3 +492,179 @@ def test_load_problem_preserves_geometry_name(
         "x1": [0.0, 0.0, 1.0],
         "radius": 1.0,
     }
+
+
+def test_load_problem_contact_pairs(tmp_path: Path) -> None:
+    """Load frictionless and rough contact pairs."""
+    path = tmp_path / "problem.yaml"
+    _write_problem(path)
+
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data["contact"] = {
+        "pairs": [
+            {
+                "participants": ["cylinder", "boundary"],
+                "law": {
+                    "type": "frictionless",
+                    "penalty_stiffness": 1.0,
+                },
+            },
+            {
+                "participants": ["cylinder", "bottom_platen"],
+                "law": {
+                    "type": "rough",
+                    "penalty_stiffness": 1.0,
+                    "tangential_penalty_stiffness": 2.0,
+                },
+            },
+        ],
+    }
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+
+    problem = load_problem(path)
+
+    assert problem.contact is not None
+    assert len(problem.contact.pairs) == 2
+    assert problem.contact.pairs[0].participants == (
+        "cylinder",
+        "boundary",
+    )
+    assert problem.contact.pairs[0].law == {
+        "type": "frictionless",
+        "penalty_stiffness": 1.0,
+    }
+    assert problem.contact.pairs[1].participants == (
+        "cylinder",
+        "bottom_platen",
+    )
+    assert problem.contact.pairs[1].law == {
+        "type": "rough",
+        "penalty_stiffness": 1.0,
+        "tangential_penalty_stiffness": 2.0,
+    }
+
+
+def test_load_problem_without_contact(tmp_path: Path) -> None:
+    """Allow problem definitions without a contact section."""
+    path = tmp_path / "problem.yaml"
+    _write_problem(path)
+
+    problem = load_problem(path)
+
+    assert problem.contact is None
+
+
+@pytest.mark.parametrize(
+    ("contact", "message"),
+    [
+        ([], "contact must be a YAML mapping"),
+        ({}, "Missing required contact field: 'pairs'"),
+        ({"pairs": {}}, "contact.pairs must be a YAML list"),
+        (
+            {"pairs": [{"participants": ["cylinder"], "law": {"type": "rough"}}]},
+            "must contain exactly two names",
+        ),
+        (
+            {
+                "pairs": [
+                    {
+                        "participants": ["cylinder", "cylinder"],
+                        "law": {"type": "rough"},
+                    }
+                ]
+            },
+            "two distinct entities",
+        ),
+        (
+            {
+                "pairs": [
+                    {
+                        "participants": ["cylinder", "boundary"],
+                        "law": {"type": "cohesive"},
+                    }
+                ]
+            },
+            "Unsupported contact law",
+        ),
+    ],
+)
+def test_load_problem_rejects_invalid_contact(
+    tmp_path: Path,
+    contact: object,
+    message: str,
+) -> None:
+    """Reject malformed contact definitions and unsupported laws."""
+    path = tmp_path / "problem.yaml"
+    _write_problem(path)
+
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data["contact"] = contact
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+
+    with pytest.raises(ValueError, match=message):
+        load_problem(path)
+
+
+def test_load_problem_accepts_driver_loading(tmp_path: Path) -> None:
+    """Accept driver loading when the driver belongs to a contact pair."""
+    path = tmp_path / "problem.yaml"
+    _write_problem(path)
+
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data["loading"] = {
+        "type": "displacement",
+        "driver": "driver",
+        "component": "z",
+        "value": -0.1,
+    }
+    data["contact"] = {
+        "pairs": [
+            {
+                "participants": ["cylinder.top", "driver"],
+                "law": {
+                    "type": "frictionless",
+                    "penalty_stiffness": 1.0,
+                },
+            },
+        ],
+    }
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+
+    problem = load_problem(path)
+
+    assert problem.loading is not None
+    assert problem.loading.boundary is None
+    assert problem.loading.driver == "driver"
+    assert problem.loading.component == "z"
+    assert problem.loading.value == -0.1
+
+
+def test_load_problem_rejects_undeclared_loading_driver(
+    tmp_path: Path,
+) -> None:
+    """Reject driver loading when the driver is absent from contact pairs."""
+    path = tmp_path / "problem.yaml"
+    _write_problem(path)
+
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data["loading"] = {
+        "type": "displacement",
+        "driver": "driver",
+        "component": "z",
+        "value": -0.1,
+    }
+    data["contact"] = {
+        "pairs": [
+            {
+                "participants": ["cylinder.top", "other_driver"],
+                "law": {
+                    "type": "frictionless",
+                    "penalty_stiffness": 1.0,
+                },
+            },
+        ],
+    }
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="loading.driver"):
+        load_problem(path)

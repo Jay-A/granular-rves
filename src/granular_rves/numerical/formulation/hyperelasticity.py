@@ -101,6 +101,7 @@ class HyperelasticityFormulation:
         self.mesh = mesh_data.mesh
         self.kinematics = kinematics
         self.constitutive = constitutive
+        self.contact_contributions: list[Any] = []
 
         self.function_space = fem.functionspace(
             self.mesh,
@@ -155,7 +156,25 @@ class HyperelasticityFormulation:
             displacement_gradient,
         ) * ufl.dx(domain=self.mesh)
 
-        return internal_virtual_work - self.linear_form()
+        residual = internal_virtual_work - self.linear_form()
+
+        for contribution in self.contact_contributions:
+            residual += contribution.virtual_work(
+                displacement=displacement,
+                deformation_gradient=deformation_gradient,
+                test_function=test_function,
+            )
+
+        return residual
+
+    def add_contact_contribution(self, contribution: Any) -> None:
+        """Add a variational contact contribution to the formulation."""
+        self.contact_contributions.append(contribution)
+
+    def update_contact_positions(self) -> None:
+        """Synchronize contact geometry with its prescribed rigid planes."""
+        for contribution in self.contact_contributions:
+            contribution.update_plane_position()
 
     def jacobian_form(
         self,

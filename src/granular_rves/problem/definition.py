@@ -173,25 +173,41 @@ class BoundaryConditionDefinition:
 
 
 @dataclass(frozen=True)
+class ContactPairDefinition:
+    """Definition of a contact interaction between two participants."""
+
+    participants: tuple[str, str]
+    law: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class ContactDefinition:
+    """Collection of configured contact interaction pairs."""
+
+    pairs: tuple[ContactPairDefinition, ...]
+
+
+@dataclass(frozen=True)
 class LoadingDefinition:
     """Definition of the applied loading.
 
-    Parameters
-    ----------
-    type
-        Loading type identifier.
-    boundary
-        Name of the problem boundary on which the loading is applied.
-    component
-        Component affected by the loading.
-    value
-        Applied loading value.
+    Exactly one of ``boundary`` and ``driver`` identifies the loading
+    target.
     """
 
     type: str
-    boundary: str
     component: str
     value: float
+    boundary: str | None = None
+    driver: str | None = None
+
+    def __post_init__(self) -> None:
+        """Validate the loading target."""
+        if (self.boundary is None) == (self.driver is None):
+            raise ValueError(
+                "Exactly one of loading.boundary or loading.driver "
+                "must be specified."
+            )
 
 
 @dataclass(frozen=True)
@@ -317,5 +333,6 @@ class ProblemDefinition:
     loading: LoadingDefinition | None = None
     output: OutputDefinition | None = None
     solver: SolverDefinition = field(default_factory=SolverDefinition)
+    contact: ContactDefinition | None = None
 
 

@@ -1,299 +1,44 @@
-*
-**
 
-!.gitignore
-!.gitattributes
-!LICENSE
-!README.md
-!build_info.json 
-!pyproject.toml
+# Spack runtime state
+environment/.spack-env/
 
-!.github/
-!.github/status.json
-!.github/workflows/
-!.github/workflows/docs.yaml
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
 
-!.githooks/
-!.githooks/pre-commit
+# Virtual environments
+.venv/
+venv/
+env/
 
-!docs/
-!docs/_static/
-!docs/_static/cylinder_disp_z.png
+# Build and packaging
+_build/
+build/
+dist/
 
-!docs/api.rst
-!docs/conf.py
-!docs/examples.md
-!docs/getting_started.md
-!docs/index.md
+# Simulation output and generated data
+output/
+*.msh
+*.vtu
+*.pvtu
+*.pvd
+*.xdmf
+*.h5
+*.bp
+*.log
 
-!docs/report/figures/
+# Local environment and editor files
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
 
-!docs/pdf/
-!docs/pdf/index.md
-
-!docs/report/
-!docs/report/main.tex
-!docs/report/references.bib
-
-!docs/report/sections/
-!docs/report/sections/S0_Introduction.tex
-!docs/report/sections/S1_Theory.tex
-!docs/report/sections/S2_ComputationalToolchain.tex
-!docs/report/sections/S3_Usage.tex
-!docs/report/sections/S4_ComputationalExperiments.tex
-!docs/report/sections/S5_VerificationAndValidation.tex
-!docs/report/sections/S6_Results.tex
-!docs/report/sections/S7_ResearchDirection.tex
-!docs/report/sections/S8_Reproducibility.tex
-
-!docs/report/figures/
-!docs/report/figures/.gitkeep
-
-!docs/user_guide.md
-
-!environment/
-!environment/README.md
-!environment/spack.yaml
-!environment/spack.lock
-
-!spack/
-!spack/repo/
-!spack/repo/repo.yaml
-!spack/repo/packages/
-!spack/repo/packages/mesa/
-!spack/repo/packages/mesa/package.py
-!spack/repo/packages/mesa/mesa-25.0.5-glibc-2.43.patch
-
-!examples/
-!examples/example.yaml
-!examples/nonlinearsprint/
-!examples/nonlinearsprint/01_neo_hookean_cylinder_compression.yaml
-
-!report/
-!report/granular-rves-report.pdf
-
-!scripts/
-!scripts/__init__.py
-!scripts/generate_build_info.py
-!scripts/populate_report_fields.py
-!scripts/precommit.py
-!scripts/pytest_metadata.py
-!scripts/studies
-
-# Source
-!src/
-!src/granular_rves/
-
-# Source: package entry points
-!src/granular_rves/__init__.py
-!src/granular_rves/__main__.py
-
-# Source: I/O
-!src/granular_rves/io/
-!src/granular_rves/io/__init__.py
-!src/granular_rves/io/output.py
-
-# Source: mechanics
-!src/granular_rves/mechanics/
-!src/granular_rves/mechanics/__init__.py
-!src/granular_rves/mechanics/definitions.py
-!src/granular_rves/mechanics/rigid_body.py
-
-# Source: mechanics/balance
-!src/granular_rves/mechanics/balance/
-!src/granular_rves/mechanics/balance/__init__.py
-
-# Source: mechanics/boundary
-!src/granular_rves/mechanics/boundary/
-!src/granular_rves/mechanics/boundary/__init__.py
-
-# Source: mechanics/constitutive
-!src/granular_rves/mechanics/constitutive/
-!src/granular_rves/mechanics/constitutive/__init__.py
-!src/granular_rves/mechanics/constitutive/linear_elastic.py
-!src/granular_rves/mechanics/constitutive/base.py
-!src/granular_rves/mechanics/constitutive/neo_hookean.py
-
-# Source: mechanics/contact
-!src/granular_rves/mechanics/contact/
-!src/granular_rves/mechanics/contact/__init__.py
-
-# Source: mechanics/damage
-!src/granular_rves/mechanics/damage/
-!src/granular_rves/mechanics/damage/__init__.py
-
-# Source: mechanics/kinematics
-!src/granular_rves/mechanics/kinematics/
-!src/granular_rves/mechanics/kinematics/__init__.py
-!src/granular_rves/mechanics/kinematics/small_strain.py
-!src/granular_rves/mechanics/kinematics/finite_strain.py
-
-# Source: numerical
-!src/granular_rves/numerical/
-!src/granular_rves/numerical/__init__.py
-
-# Source: numerical/boundary
-!src/granular_rves/numerical/boundary/
-!src/granular_rves/numerical/boundary/__init__.py
-!src/granular_rves/numerical/boundary/dirichlet.py
-!src/granular_rves/numerical/boundary/reference.py
-
-# Source: numerical/formulation
-!src/granular_rves/numerical/formulation/
-!src/granular_rves/numerical/formulation/elasticity.py
-!src/granular_rves/numerical/formulation/rigid_body.py
-!src/granular_rves/numerical/formulation/hyperelasticity.py
-!src/granular_rves/numerical/formulation/linearization.py
-
-# Source: numerical/integrator
-!src/granular_rves/numerical/integrator/
-!src/granular_rves/numerical/integrator/__init__.py
-!src/granular_rves/numerical/integrator/explicit.py
-
-# Source: numerical/solver
-!src/granular_rves/numerical/solver/
-!src/granular_rves/numerical/solver/steady.py
-!src/granular_rves/numerical/solver/nonlinear.py
-
-# Source: problem
-!src/granular_rves/problem/
-!src/granular_rves/problem/__init__.py
-!src/granular_rves/problem/definition.py
-!src/granular_rves/problem/loader.py
-
-# Source: problem/geometry
-!src/granular_rves/problem/geometry/
-!src/granular_rves/problem/geometry/__init__.py
-!src/granular_rves/problem/geometry/definition.py
-!src/granular_rves/problem/geometry/definitions.py
-!src/granular_rves/problem/geometry/meshing.py
-
-# Source: problem/geometry/geometry_types
-!src/granular_rves/problem/geometry/geometry_types/
-!src/granular_rves/problem/geometry/geometry_types/__init__.py
-!src/granular_rves/problem/geometry/geometry_types/cylinder.py
-
-# Source: problem/loading
-!src/granular_rves/problem/loading/
-!src/granular_rves/problem/loading/__init__.py
-
-# Source: response
-!src/granular_rves/response/
-!src/granular_rves/response/__init__.py
-!src/granular_rves/response/reaction.py
-
-# Source: runtime
-!src/granular_rves/runtime/
-!src/granular_rves/runtime/__init__.py
-!src/granular_rves/runtime/simulation.py
-!src/granular_rves/runtime/solver.py
-
-
-# Tests
-!tests/
-
-# Tests: integration
-!tests/integration/
-!tests/integration/test_cylinder_compression.py
-!tests/integration/test_hyperelastic_cylinder_compression.py
-
-# Tests: mechanics
-!tests/mechanics/
-!tests/mechanics/__init__.py
-!tests/mechanics/test_definitions.py
-!tests/mechanics/test_rigid_body.py
-
-# Tests: mechanics/constitutive
-!tests/mechanics/constitutive/
-!tests/mechanics/constitutive/test_linear_elastic.py
-!tests/mechanics/constitutive/test_base.py
-!tests/mechanics/constitutive/test_neo_hookean.py
-
-# Tests: mechanics/kinematics
-!tests/mechanics/kinematics/
-!tests/mechanics/kinematics/test_small_strain.py
-!tests/mechanics/kinematics/test_finite_strain.py
-
-# Tests: numerical
-!tests/numerical/
-!tests/numerical/__init__.py
-!tests/numerical/test_formulation_elasticity.py
-
-# Tests: numerical/boundary
-!tests/numerical/boundary/
-!tests/numerical/boundary/test_dirichlet.py
-!tests/numerical/boundary/test_reference.py
-
-# Tests: numerical/formulation
-!tests/numerical/formulation/
-!tests/numerical/formulation/test_rigid_body.py
-!tests/numerical/formulation/test_hyperelasticity.py
-!tests/numerical/formulation/test_hyperelasticity_tangent.py
-!tests/numerical/formulation/test_linearization.py
-
-# Tests: numerical/integrator
-!tests/numerical/integrator/
-!tests/numerical/integrator/test_explicit.py
-
-# Tests: numerical/solver
-!tests/numerical/solver/
-!tests/numerical/solver/test_steady.py
-!tests/numerical/solver/test_nonlinear.py
-!tests/numerical/solver/test_nonlinear_hyperelasticity.py
-!tests/numerical/solver/test_tangent_assembly.py
-
-# Tests: problem
-!tests/problem/
-!tests/problem/__init__.py
-!tests/problem/test_definition.py
-!tests/problem/test_loader.py
-
-# Tests: problem/geometry
-!tests/problem/geometry/
-!tests/problem/geometry/__init__.py
-!tests/problem/geometry/test_definitions.py
-!tests/problem/geometry/test_gmsh_dolfinx.py
-!tests/problem/geometry/test_meshing.py
-
-# Tests: problem/geometry/geometry_types
-!tests/problem/geometry/geometry_types/
-!tests/problem/geometry/geometry_types/__init__.py
-!tests/problem/geometry/geometry_types/test_cylinder.py
-
-# Tests: runtime
-!tests/runtime/
-!tests/runtime/__init__.py
-!tests/runtime/test_simulation.py
-!tests/runtime/test_solver.py
-
-# Tests: project tooling
-!tests/test_generate_build_info.py
-!tests/test_populate_report_fields.py
-!tests/test_pytest_metadata.py
-
-
-
-# Source: canonical mechanics API
-!src/granular_rves/mechanics/kinematics/deformation.py
-!src/granular_rves/mechanics/kinematics/strains.py
-!src/granular_rves/mechanics/kinematics/invariants.py
-
-!src/granular_rves/mechanics/stress/
-!src/granular_rves/mechanics/stress/__init__.py
-!src/granular_rves/mechanics/stress/measures.py
-
-!src/granular_rves/mechanics/elasticity/
-!src/granular_rves/mechanics/elasticity/__init__.py
-!src/granular_rves/mechanics/elasticity/parameters.py
-!src/granular_rves/mechanics/elasticity/isotropic.py
-
-# Tests: canonical mechanics API
-!tests/mechanics/kinematics/test_canonical_measures.py
-
-!tests/mechanics/stress/
-!tests/mechanics/stress/test_stress_measures.py
-
-!tests/mechanics/elasticity/
-!tests/mechanics/elasticity/test_isotropic_elasticity.py
-
-!tests/mechanics/constitutive/test_neo_hookean_energy_derivative.py

@@ -22,8 +22,8 @@ mechanics:
     finite_strain: {}
   constitutive:
     neo_hookean:
-      youngs_modulus: 65000.0      # approximate quartz sand (65 GPa)
-      poisson_ratio: 0.17          # guess for quartz sand
+      youngs_modulus: 65000.0  # approximate quartz sand (65 GPa)
+      poisson_ratio: 0.17
   balance:
     momentum: {}
 
@@ -50,9 +50,18 @@ constraints:
 
 loading:
   type: displacement
-  boundary: top
+  driver: driver
   component: z
   value: -0.1
+
+contact:
+  pairs:
+    - participants:
+        - cylinder.top
+        - driver
+      law:
+        type: frictionless
+        penalty_stiffness: 65000.0
 
 output:
   directory: output/neo_hookean_cylinder_compression
