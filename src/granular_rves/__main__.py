@@ -45,7 +45,8 @@ def configure_logging(verbosity: int) -> None:
 
     logging.basicConfig(
         level=level,
-        format="%(levelname)s %(name)s: %(message)s",
+#        format="%(levelname)s: %(message)s",
+        format="%(message)s",
     )
 
 
@@ -76,6 +77,7 @@ def main() -> None:
         logger.info("Caliper profiling started.")
 
     try:
+        logger.info("")
         logger.info("Loading problem definition.")
         problem = load_problem(args.problem)
 

@@ -7,6 +7,8 @@ from typing import Any
 
 from pycaliper.high_level import annotate_function
 
+from granular_rves.runtime.logger.run_logger import RunLogger
+
 
 logger = logging.getLogger(__name__)
 
@@ -14,19 +16,35 @@ logger = logging.getLogger(__name__)
 class SimulationManager:
     """Coordinate the lifecycle of a granular-rves simulation."""
 
-    def __init__(self, problem: Any, report: Any = None) -> None:
+    STAGES = (
+        "Stage 0: Preflight Check",
+        "Stage 1: Build Numerical Problem",
+        "Stage 2: Select Analysis Strategy",
+        "Stage 3: Create Nonlinear Solver",
+        "Stage 4: Execute Analysis",
+        "Stage 5: Finalize Simulation",
+    )
+
+    def __init__(
+        self,
+        problem: Any,
+        report: Any = None,
+        run_logger: RunLogger | None = None,
+    ) -> None:
         self.problem = problem
         self.report = report or logger.info
+        self.run_logger = run_logger or RunLogger(
+            problem=problem.name,
+            analysis=problem.analysis,
+        )
 
     def run(self) -> Any:
         """Run the simulation lifecycle."""
 
-        self.report(
-            f"Starting simulation {self.problem.name!r} "
-            f"with analysis type {self.problem.analysis!r}."
-        )
+        self.run_logger.start()
 
-        self.report("SimulationManager: lifecycle initialized.")
+        for stage_name in self.STAGES:
+            self.run_logger.stage(stage_name, "PENDING")
 
         # Development checkpoint:
         # Execution is intentionally paused before Stage 0.
@@ -74,49 +92,26 @@ class SimulationManager:
 
     @annotate_function()
     def _preflight_health_check(self) -> Any:
-        """Stage 0: Check problem configuration and runtime readiness.
-
-        Checks structural validity, references, physical configuration,
-        numerical settings, and runtime environment.
-
-        API hand-off: PreflightReport.
-        """
-        self.report("Stage 0/5: Preflight health check — stub.")
+        """Stage 0: Check problem configuration and runtime readiness."""
+        self.report("Stage 0: Preflight health check.")
         return None
 
     @annotate_function()
     def _build_numerical_problem(self) -> Any:
-        """Stage 1: Construct the global numerical problem.
-
-        Build body runtimes, formulations, boundary conditions, loading,
-        contact interactions, constraints, and global assembly.
-
-        API hand-off: NumericalProblem.
-        """
-        self.report("Stage 1/5: Build numerical problem — stub.")
+        """Stage 1: Construct the global numerical problem."""
+        self.report("Stage 1: Build numerical problem.")
         return None
 
     @annotate_function()
     def _select_analysis_strategy(self, numerical_problem: Any) -> Any:
-        """Stage 2: Select the analysis progression strategy.
-
-        Select and configure the appropriate steady or dynamic analysis.
-
-        API hand-off: AnalysisStrategy.
-        """
-        self.report("Stage 2/5: Select analysis strategy — stub.")
+        """Stage 2: Select the analysis progression strategy."""
+        self.report("Stage 2: Select analysis strategy.")
         return None
 
     @annotate_function()
     def _create_nonlinear_solver(self, numerical_problem: Any) -> Any:
-        """Stage 3: Construct the nonlinear equilibrium solver.
-
-        Configure the nonlinear solution algorithm and its convergence
-        criteria using the problem's solver definition.
-
-        API hand-off: NonlinearSolver.
-        """
-        self.report("Stage 3/5: Create nonlinear solver — stub.")
+        """Stage 3: Construct the nonlinear equilibrium solver."""
+        self.report("Stage 3: Create nonlinear solver.")
         return None
 
     @annotate_function()
@@ -126,22 +121,12 @@ class SimulationManager:
         analysis: Any,
         nonlinear_solver: Any,
     ) -> Any:
-        """Stage 4: Execute the selected analysis.
-
-        Coordinate analysis progression and nonlinear equilibrium solves.
-
-        API hand-off: SolutionResult.
-        """
-        self.report("Stage 4/5: Execute analysis — stub.")
+        """Stage 4: Execute the selected analysis."""
+        self.report("Stage 4: Execute analysis.")
         return None
 
     @annotate_function()
     def _finalize_simulation(self, solution: Any) -> Any:
-        """Stage 5: Finalize the simulation.
-
-        Complete output, reporting, and application-level cleanup.
-
-        API hand-off: SimulationResult.
-        """
-        self.report("Stage 5/5: Finalize simulation — stub.")
+        """Stage 5: Finalize the simulation."""
+        self.report("Stage 5: Finalize simulation.")
         return None
