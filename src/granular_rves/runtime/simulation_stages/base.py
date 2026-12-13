@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
+
 logger = logging.getLogger(__name__)
 
 
@@ -20,6 +21,13 @@ class StageStatus(Enum):
     FAILED = "failed"
 
 
+class StageDisposition(Enum):
+    """Decision on whether the simulation should continue."""
+
+    CONTINUE = "continue"
+    STOP = "stop"
+
+
 @dataclass
 class StageResult:
     """Result returned by a simulation lifecycle stage."""
@@ -30,11 +38,20 @@ class StageResult:
     message: str = ""
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    disposition: StageDisposition = StageDisposition.CONTINUE
 
     @property
     def success(self) -> bool:
-        """Whether the stage completed and permits progression."""
-        return self.status is StageStatus.COMPLETED and not self.errors
+        """Whether the stage executed without failure."""
+        return self.status is StageStatus.COMPLETED
+
+    @property
+    def can_proceed(self) -> bool:
+        """Whether the simulation may advance to the next stage."""
+        return (
+            self.success
+            and self.disposition is StageDisposition.CONTINUE
+        )
 
 
 class SimulationStage(ABC):
@@ -55,12 +72,17 @@ class SimulationStage(ABC):
         try:
             result = self.execute()
 
-            stage_result = StageResult(
-                stage=self.name,
-                status=StageStatus.COMPLETED,
-                data=result,
-                message=f"{self.name} completed successfully.",
-            )
+            if isinstance(result, StageResult):
+                stage_result = result
+                stage_result.stage = self.name
+                stage_result.status = StageStatus.COMPLETED
+            else:
+                stage_result = StageResult(
+                    stage=self.name,
+                    status=StageStatus.COMPLETED,
+                    data=result,
+                    message=f"{self.name} completed successfully.",
+                )
 
             self.status = StageStatus.COMPLETED
             self.report(stage_result.message)
@@ -79,6 +101,7 @@ class SimulationStage(ABC):
                 status=StageStatus.FAILED,
                 message=message,
                 errors=[str(exc)],
+                disposition=StageDisposition.STOP,
             )
 
     @abstractmethod
