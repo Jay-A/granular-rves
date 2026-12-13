@@ -8,6 +8,7 @@ spack:
   - fenics-dolfinx@0.11.0.post0+adios2+petsc
   - "py-pyyaml@6:"
   - "py-pytest@8:"
+  - "py-tqdm@4.67:"
   - "caliper@2.15.0 +mpi +python +adiak +papi +sampler +tools ~kokkos"
 
   repos:

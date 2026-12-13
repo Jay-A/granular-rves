@@ -98,6 +98,7 @@ def create_mesh(
     geometry: Sequence[BuildableGeometry],
     settings: MeshSettings,
     comm=None,
+    gmsh_verbosity: int = 0,
 ):
     """Generate a three-dimensional DOLFINx mesh from geometry.
 
@@ -109,6 +110,8 @@ def create_mesh(
         Mesh discretization settings.
     comm
         MPI communicator used to construct the DOLFINx mesh.
+    gmsh_verbosity
+        Gmsh terminal output verbosity level. Defaults to 0
 
     Returns
     -------
@@ -149,6 +152,7 @@ def create_mesh(
         comm = MPI.COMM_WORLD
 
     gmsh.initialize()
+    gmsh.option.setNumber("General.Verbosity", gmsh_verbosity)
 
     try:
         model = gmsh.model

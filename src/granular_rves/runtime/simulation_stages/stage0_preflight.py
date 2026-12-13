@@ -39,7 +39,7 @@ class PreflightStage(SimulationStage):
         return StageResult(
             stage=self.name,
             status=StageStatus.COMPLETED,
-            message="Preflight checks completed.",
+            # message="Preflight checks completed.",
             errors=validation.errors,
             warnings=validation.warnings,
             disposition=(

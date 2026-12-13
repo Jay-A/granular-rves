@@ -8,10 +8,10 @@ from typing import Any
 from pycaliper.high_level import annotate_function
 
 from granular_rves.runtime.logger.run_logger import RunLogger
-from granular_rves.runtime.simulation_stages.stage0_preflight import (
+from granular_rves.runtime.simulation_stages import (
     PreflightStage,
+    BuildNumericalProblemStage,
 )
-
 
 logger = logging.getLogger(__name__)
 
@@ -46,32 +46,26 @@ class SimulationManager:
 
         self.run_logger.start()
 
-        # ------------------------------------------------------------
         # Stage 0: Preflight Check
-        # ------------------------------------------------------------
         preflight_stage = PreflightStage(
             problem=self.problem,
             report=self.report,
         )
         preflight_result = preflight_stage.run()
 
-        # self.run_logger.stage(
-        #     preflight_result.stage,
-        #     preflight_result.status.name,
-        # )
-
         if not preflight_result.can_proceed:
             return None
 
-        # Development checkpoint:
-        # Execution is intentionally paused after Stage 0.
+        # Stage 1: Build Numerical Problem
+        build_numerical_problem_stage = BuildNumericalProblemStage(
+            problem=self.problem,
+            report=self.report,
+        )
+        build_numerical_problem_result = build_numerical_problem_stage.run()
 
-        return None
+        if not build_numerical_problem_result.can_proceed:
+            return None
 
-    @annotate_function()
-    def _build_numerical_problem(self) -> Any:
-        """Stage 1: Construct the global numerical problem."""
-        self.report("Stage 1: Build numerical problem.")
         return None
 
     @annotate_function()
