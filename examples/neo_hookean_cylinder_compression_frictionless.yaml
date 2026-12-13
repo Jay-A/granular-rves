@@ -61,7 +61,7 @@ loading:
   type: displacement
   driver: domain_boundary_zp
   component: z
-  value: -0.1
+  value: -0.2165
 
 contact:
   pairs:

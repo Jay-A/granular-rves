@@ -6,11 +6,11 @@ import pytest
 import yaml
 
 from granular_rves.mechanics.rigid_body import RigidBodyConstraintMode
-from granular_rves.problem.definition import (
+from granular_rves.mechanics.definitions import (
     BalanceDefinition,
-    ConstitutiveDefinition,
     KinematicsDefinition,
     MechanicsDefinition,
+    MaterialDefinition,
 )
 from granular_rves.problem.loader import load_problem
 
@@ -22,55 +22,69 @@ def _write_problem(path: Path) -> None:
         "analysis": {
             "type": "steady",
         },
-        "geometry": {
-            "type": "cylinder",
-            "x0": [0.0, 0.0, 0.0],
-            "x1": [0.0, 0.0, 1.0],
-            "radius": 1.0,
-        },
-        "mesh": {
-            "size": 0.25,
+        "bodies": {
+            "specimen": {
+                "type": "deformable",
+                "geometry": {
+                    "type": "cylinder",
+                    "parameters": {
+                        "x0": [0.0, 0.0, 0.0],
+                        "x1": [0.0, 0.0, 1.0],
+                        "radius": 1.0,
+                    },
+                },
+                "discretization": {
+                    "type": "finite_element",
+                    "parameters": {
+                        "size": 0.25,
+                        "order": 1,
+                    },
+                },
+                "material": {
+                    "type": "linear_elastic",
+                    "parameters": {
+                        "youngs_modulus": 1.0e6,
+                        "poisson_ratio": 0.3,
+                    },
+                },
+            },
         },
         "mechanics": {
             "kinematics": {
                 "small_strain": {},
             },
-            "constitutive": {
-                "linear_elastic": {
-                    "youngs_modulus": 1.0e6,
-                    "poisson_ratio": 0.3,
-                },
-            },
             "balance": {
                 "momentum": {},
             },
         },
-        "boundary": {
-            "bottom": {
-                "face": "bottom",
-            },
-            "top": {
-                "face": "top",
-            },
-            "lateral": {
-                "face": "lateral",
-            },
-            "dirichlet": {
-                "bottom": {
+        "boundary_conditions": [
+            {
+                "body": "specimen",
+                "region": "bottom",
+                "type": "displacement",
+                "parameters": {
                     "component": "z",
                     "value": 0.0,
                 },
-                "top": {
+            },
+            {
+                "body": "specimen",
+                "region": "top",
+                "type": "displacement",
+                "parameters": {
                     "component": "z",
+                    "value": None,
                 },
             },
-        },
+        ],
         "constraints": {
-            "reference_boundary": "bottom",
+            "reference_body": "specimen",
+            "reference_region": "bottom",
         },
         "loading": {
             "type": "displacement",
-            "boundary": "top",
+            "body": "specimen",
+            "region": "top",
             "component": "z",
             "value": -0.01,
         },
@@ -84,12 +98,12 @@ def _write_problem(path: Path) -> None:
             "reactions": [
                 {
                     "name": "top_force",
-                    "participant": "domain_boundary_zp",
+                    "participant": "specimen.top",
                     "component": "z",
                 },
                 {
                     "name": "bottom_force",
-                    "participant": "domain_boundary_zm",
+                    "participant": "specimen.bottom",
                     "component": "z",
                 },
             ],
@@ -112,16 +126,21 @@ def test_load_problem(tmp_path: Path) -> None:
     assert problem.name == "example"
     assert problem.analysis == "steady"
 
-    assert problem.geometry.type == "cylinder"
-    assert problem.geometry.name == "cylinder"
-    assert problem.geometry.parameters == {
+    specimen = problem.bodies["specimen"]
+    assert specimen.type == "deformable"
+    assert specimen.geometry.type == "cylinder"
+    assert specimen.geometry.parameters == {
         "x0": [0.0, 0.0, 0.0],
         "x1": [0.0, 0.0, 1.0],
         "radius": 1.0,
     }
-
-    assert problem.mesh.size == 0.25
-    assert problem.mesh.order == 1
+    assert specimen.discretization.type == "finite_element"
+    assert specimen.discretization.parameters == {"size": 0.25, "order": 1}
+    assert specimen.material.type == "linear_elastic"
+    assert specimen.material.parameters == {
+        "youngs_modulus": 1.0e6,
+        "poisson_ratio": 0.3,
+    }
 
     assert isinstance(problem.mechanics, MechanicsDefinition)
 
@@ -129,40 +148,29 @@ def test_load_problem(tmp_path: Path) -> None:
         problem.mechanics.kinematics,
         KinematicsDefinition,
     )
-    assert problem.mechanics.kinematics.models == {
-        "small_strain": {},
-    }
-
-    assert isinstance(
-        problem.mechanics.constitutive,
-        ConstitutiveDefinition,
-    )
-    assert problem.mechanics.constitutive.models == {
-        "linear_elastic": {
-            "youngs_modulus": 1.0e6,
-            "poisson_ratio": 0.3,
-        },
-    }
+    assert problem.mechanics.kinematics.type == "small_strain"
+    assert problem.mechanics.kinematics.parameters == {}
 
     assert isinstance(
         problem.mechanics.balance,
         BalanceDefinition,
     )
-    assert problem.mechanics.balance.models == {
-        "momentum": {},
-    }
+    assert problem.mechanics.balance.type == "momentum"
+    assert problem.mechanics.balance.parameters == {}
 
-    assert problem.boundary.boundaries["bottom"].face == "bottom"
-    assert problem.boundary.boundaries["top"].face == "top"
-    assert problem.boundary.boundaries["lateral"].face == "lateral"
+    assert len(problem.boundary_conditions) == 2
+    bottom_bc, top_bc = problem.boundary_conditions
+    assert (bottom_bc.body, bottom_bc.region, bottom_bc.type) == (
+        "specimen", "bottom", "displacement"
+    )
+    assert bottom_bc.parameters == {"component": "z", "value": 0.0}
+    assert (top_bc.body, top_bc.region, top_bc.type) == (
+        "specimen", "top", "displacement"
+    )
+    assert top_bc.parameters == {"component": "z", "value": None}
 
-    assert problem.boundary.dirichlet["bottom"].component == "z"
-    assert problem.boundary.dirichlet["bottom"].value == 0.0
-
-    assert problem.boundary.dirichlet["top"].component == "z"
-    assert problem.boundary.dirichlet["top"].value is None
-
-    assert problem.constraints.reference_boundary == "bottom"
+    assert problem.constraints.reference_body == "specimen"
+    assert problem.constraints.reference_region == "bottom"
     assert (
         problem.constraints.translation_x
         is RigidBodyConstraintMode.UNCONSTRAINED
@@ -189,7 +197,8 @@ def test_load_problem(tmp_path: Path) -> None:
     )
 
     assert problem.loading.type == "displacement"
-    assert problem.loading.boundary == "top"
+    assert problem.loading.body == "specimen"
+    assert problem.loading.region == "top"
     assert problem.loading.component == "z"
     assert problem.loading.value == -0.01
 
@@ -200,11 +209,11 @@ def test_load_problem(tmp_path: Path) -> None:
     assert len(problem.output.reactions) == 2
 
     assert problem.output.reactions[0].name == "top_force"
-    assert problem.output.reactions[0].participant == "domain_boundary_zp"
+    assert problem.output.reactions[0].participant == "specimen.top"
     assert problem.output.reactions[0].component == "z"
 
     assert problem.output.reactions[1].name == "bottom_force"
-    assert problem.output.reactions[1].participant == "domain_boundary_zm"
+    assert problem.output.reactions[1].participant == "specimen.bottom"
     assert problem.output.reactions[1].component == "z"
 
 
@@ -268,7 +277,8 @@ def test_load_problem_rigid_body_constraints(
     )
 
     data["constraints"] = {
-        "reference_boundary": "bottom",
+        "reference_body": "specimen",
+        "reference_region": "bottom",
         "rigid_body": {
             "translation": {
                 "x": "mean_zero",
@@ -278,7 +288,7 @@ def test_load_problem_rigid_body_constraints(
             "rotation": {
                 "x": "unconstrained",
                 "y": "unconstrained",
-                "z": "zero",
+                "z": "unconstrained",
             },
         },
     }
@@ -290,7 +300,8 @@ def test_load_problem_rigid_body_constraints(
 
     problem = load_problem(path)
 
-    assert problem.constraints.reference_boundary == "bottom"
+    assert problem.constraints.reference_body == "specimen"
+    assert problem.constraints.reference_region == "bottom"
 
     assert (
         problem.constraints.translation_x
@@ -315,7 +326,7 @@ def test_load_problem_rigid_body_constraints(
     )
     assert (
         problem.constraints.rotation_z
-        is RigidBodyConstraintMode.ZERO
+        is RigidBodyConstraintMode.UNCONSTRAINED
     )
 
 
@@ -331,10 +342,11 @@ def test_load_problem_rejects_invalid_rigid_body_constraint(
     )
 
     data["constraints"] = {
-        "reference_boundary": "bottom",
+        "reference_body": "specimen",
+        "reference_region": "bottom",
         "rigid_body": {
             "translation": {
-                "x": "invalid",
+                "x": "zero",
             },
         },
     }
@@ -362,10 +374,7 @@ def test_load_problem_rejects_undeclared_dirichlet_boundary(
         path.read_text(encoding="utf-8"),
     )
 
-    data["boundary"]["dirichlet"]["unknown"] = {
-        "component": "x",
-        "value": 0.0,
-    }
+    data["boundary_conditions"][0]["region"] = "unknown"
 
     path.write_text(
         yaml.safe_dump(data, sort_keys=False),
@@ -374,7 +383,7 @@ def test_load_problem_rejects_undeclared_dirichlet_boundary(
 
     with pytest.raises(
         ValueError,
-        match="Dirichlet boundary 'unknown' is not declared",
+        match="boundary_conditions.*region 'unknown' is not declared",
     ):
         load_problem(path)
 
@@ -382,21 +391,16 @@ def test_load_problem_rejects_undeclared_dirichlet_boundary(
 def test_load_problem_preserves_boundary_registry(
     tmp_path: Path,
 ) -> None:
-    """Load generic problem boundaries independently of conditions."""
+    """Keep geometry regions separate from boundary-condition records."""
     path = tmp_path / "problem.yaml"
     _write_problem(path)
 
     problem = load_problem(path)
 
-    assert set(problem.boundary.boundaries) == {
-        "bottom",
-        "top",
-        "lateral",
-    }
-
-    assert problem.boundary.boundaries["bottom"].face == "bottom"
-    assert problem.boundary.boundaries["top"].face == "top"
-    assert problem.boundary.boundaries["lateral"].face == "lateral"
+    specimen = problem.bodies["specimen"]
+    assert specimen.geometry.regions == {}
+    assert len(problem.boundary_conditions) == 2
+    assert all(bc.body == "specimen" for bc in problem.boundary_conditions)
 
 
 def test_load_problem_rejects_undeclared_reference_boundary(
@@ -410,19 +414,16 @@ def test_load_problem_rejects_undeclared_reference_boundary(
         path.read_text(encoding="utf-8"),
     )
 
-    data["constraints"]["reference_boundary"] = "unknown"
+    data["constraints"]["reference_body"] = "unknown"
 
     path.write_text(
         yaml.safe_dump(data, sort_keys=False),
         encoding="utf-8",
     )
 
-    # The loader currently validates the reference-boundary name only
-    # structurally; boundary-registry validation belongs in the loader's
-    # problem-level consistency checks.
     with pytest.raises(
         ValueError,
-        match="reference_boundary",
+        match="constraints body",
     ):
         load_problem(path)
 
@@ -438,60 +439,30 @@ def test_load_problem_rejects_undeclared_loading_boundary(
         path.read_text(encoding="utf-8"),
     )
 
-    data["loading"]["boundary"] = "unknown"
+    data["loading"]["region"] = "unknown"
 
     path.write_text(
         yaml.safe_dump(data, sort_keys=False),
         encoding="utf-8",
     )
 
-    # The loader currently validates the loading boundary name only
-    # structurally; boundary-registry validation belongs in the loader's
-    # problem-level consistency checks.
     with pytest.raises(
         ValueError,
-        match="loading.boundary",
+        match="loading region 'unknown' is not declared",
     ):
         load_problem(path)
 
 
-def test_load_problem_defaults_geometry_name_to_type(
-    tmp_path: Path,
-) -> None:
-    """Default the geometry name to its geometry type."""
+def test_load_problem_geometry_has_no_custom_regions(tmp_path: Path) -> None:
+    """Default geometry facets do not need YAML region declarations."""
     path = tmp_path / "problem.yaml"
     _write_problem(path)
 
     problem = load_problem(path)
 
-    assert problem.geometry.name == "cylinder"
-
-
-def test_load_problem_preserves_geometry_name(
-    tmp_path: Path,
-) -> None:
-    """Preserve an explicitly configured geometry name."""
-    path = tmp_path / "problem.yaml"
-    _write_problem(path)
-
-    data = yaml.safe_load(
-        path.read_text(encoding="utf-8"),
-    )
-    data["geometry"]["name"] = "specimen"
-
-    path.write_text(
-        yaml.safe_dump(data, sort_keys=False),
-        encoding="utf-8",
-    )
-
-    problem = load_problem(path)
-
-    assert problem.geometry.name == "specimen"
-    assert problem.geometry.parameters == {
-        "x0": [0.0, 0.0, 0.0],
-        "x1": [0.0, 0.0, 1.0],
-        "radius": 1.0,
-    }
+    geometry = problem.bodies["specimen"].geometry
+    assert geometry.type == "cylinder"
+    assert geometry.regions == {}
 
 
 def test_load_problem_contact_pairs(tmp_path: Path) -> None:
@@ -633,7 +604,8 @@ def test_load_problem_accepts_driver_loading(tmp_path: Path) -> None:
     problem = load_problem(path)
 
     assert problem.loading is not None
-    assert problem.loading.boundary is None
+    assert problem.loading.body is None
+    assert problem.loading.region is None
     assert problem.loading.driver == "driver"
     assert problem.loading.component == "z"
     assert problem.loading.value == -0.1

@@ -60,7 +60,7 @@ loading:
   type: displacement
   boundary: top
   component: z
-  value: -0.1
+  value: -0.2
 
 output:
   directory: output/neo_hookean_cylinder_compression_base

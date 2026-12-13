@@ -8,59 +8,60 @@ units:
 analysis:
   type: steady
 
-geometry:
-  type: cylinder
-  x0: [0.0, 0.0, 0.0]
-  x1: [0.0, 0.0, 1.0]
-  radius: 1.0
-
-mesh:
-  size: 0.1
+bodies:
+  specimen:
+    type: deformable
+    geometry:
+      type: cylinder
+      parameters:
+        x0: [0.0, 0.0, 0.0]
+        x1: [0.0, 0.0, 1.0]
+        radius: 1.0
+    discretization:
+      type: finite_element
+      parameters:
+        size: 0.1
+        order: 1
+    material:
+      type: linear_elastic
+      parameters:
+        youngs_modulus: 65000.0
+        poisson_ratio: 0.17
 
 mechanics:
   kinematics:
     small_strain: {}
-
-  constitutive:
-    linear_elastic:
-      youngs_modulus: 65000.0    # estimate of quartz sand (65 GPa)
-      poisson_ratio: 0.17        # estimate for quartz sand
-
   balance:
     momentum: {}
 
-boundary:
-  bottom:
-    face: bottom
-
-  top:
-    face: top
-
-  lateral:
-    face: lateral
-
-  dirichlet:
-    bottom:
+boundary_conditions:
+  - body: specimen
+    region: bottom
+    type: displacement
+    parameters:
       component: z
       value: 0.0
-
-    top:
+  - body: specimen
+    region: top
+    type: displacement
+    parameters:
       component: z
+      value: null
 
 constraints:
-  reference_boundary: bottom
-
+  reference_body: specimen
+  reference_region: bottom
   rigid_body:
     translation:
       x: mean_zero
       y: mean_zero
-
     rotation:
       z: mean_zero
 
 loading:
   type: displacement
-  boundary: top
+  body: specimen
+  region: top
   component: z
   value: -0.05
 
@@ -76,10 +77,8 @@ output:
   reaction_history: true
   reactions:
     - name: top_force
-      participant: cylinder.top
+      participant: specimen.top
       component: z
     - name: bottom_force
-      boundary: bottom
+      participant: specimen.bottom
       component: z
-
-

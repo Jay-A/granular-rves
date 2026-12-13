@@ -18,7 +18,7 @@ from granular_rves.problem.definition import (
     BoundaryDefinition,
 )
 from granular_rves.problem.geometry.geometry_types.cylinder import Cylinder
-from granular_rves.problem.geometry.meshing import MeshSettings, create_mesh
+from granular_rves.meshing.generation import MeshSettings, create_mesh
 from granular_rves.response.reaction import compute_participant_reaction
 
 

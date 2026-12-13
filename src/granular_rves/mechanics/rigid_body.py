@@ -17,13 +17,10 @@ class RigidBodyConstraintMode(str, Enum):
     -------
     UNCONSTRAINED
         Leave the rigid-body motion unconstrained.
-    ZERO
-        Constrain the rigid-body motion to zero.
     MEAN_ZERO
         Constrain the rigid-body motion using a zero-mean global
         reference condition.
     """
 
     UNCONSTRAINED = "unconstrained"
-    ZERO = "zero"
     MEAN_ZERO = "mean_zero"

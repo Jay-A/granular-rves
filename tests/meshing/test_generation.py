@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 
 from granular_rves.problem.geometry.geometry_types.cylinder import Cylinder
-from granular_rves.problem.geometry.meshing import (
+from granular_rves.meshing.generation import (
     MeshSettings,
     copy_mesh,
     create_mesh,

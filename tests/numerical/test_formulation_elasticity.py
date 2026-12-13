@@ -7,7 +7,7 @@ from granular_rves.mechanics.constitutive.linear_elastic import LinearElastic
 from granular_rves.mechanics.kinematics.small_strain import SmallStrainKinematics
 from granular_rves.numerical.formulation.elasticity import ElasticityFormulation
 from granular_rves.problem.geometry.geometry_types.cylinder import Cylinder
-from granular_rves.problem.geometry.meshing import MeshSettings, create_mesh
+from granular_rves.meshing.generation import MeshSettings, create_mesh
 
 
 def make_mesh_data():

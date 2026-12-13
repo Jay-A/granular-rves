@@ -7,29 +7,30 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
-from mpi4py import MPI
 from dolfinx import fem
+from mpi4py import MPI
 
+from granular_rves.io.output import ParaViewOutputManager
+from granular_rves.mechanics.constitutive.linear_elastic import LinearElastic
+from granular_rves.mechanics.constitutive.mooney_rivlin import MooneyRivlin
+from granular_rves.mechanics.constitutive.neo_hookean import NeoHookean
 from granular_rves.mechanics.contact import RigidPlane
 from granular_rves.mechanics.contact.frictionless import FrictionlessContact
 from granular_rves.mechanics.contact.rough import RoughContact
-from granular_rves.mechanics.constitutive.linear_elastic import LinearElastic
-from granular_rves.mechanics.constitutive.neo_hookean import NeoHookean
-from granular_rves.mechanics.constitutive.mooney_rivlin import MooneyRivlin
 from granular_rves.mechanics.kinematics.finite_strain import FiniteStrainKinematics
 from granular_rves.mechanics.kinematics.small_strain import SmallStrainKinematics
+from granular_rves.meshing.generation import MeshSettings, create_mesh
 from granular_rves.numerical.boundary.dirichlet import create_dirichlet_bcs
 from granular_rves.numerical.boundary.reference import create_boundary_measure
-from granular_rves.numerical.formulation.elasticity import ElasticityFormulation
 from granular_rves.numerical.formulation.contact import (
     FrictionlessContactContribution,
     RoughContactContribution,
 )
+from granular_rves.numerical.formulation.elasticity import ElasticityFormulation
 from granular_rves.numerical.formulation.hyperelasticity import (
     HyperelasticityFormulation,
 )
 from granular_rves.numerical.formulation.rigid_body import RigidBodyFormulation
-from granular_rves.io.output import ParaViewOutputManager
 from granular_rves.numerical.load_stepping import (
     LoadStepper,
     ProportionalLoadPath,
@@ -37,7 +38,6 @@ from granular_rves.numerical.load_stepping import (
 from granular_rves.numerical.solver.nonlinear import NonlinearSteadySolver
 from granular_rves.numerical.solver.steady import SteadySolver
 from granular_rves.problem.geometry.geometry_types.cylinder import Cylinder
-from granular_rves.problem.geometry.meshing import MeshSettings, create_mesh
 
 
 @dataclass(frozen=True)
@@ -78,32 +78,14 @@ class SolverController:
             f"Unsupported analysis type: {self.problem.analysis!r}."
         )
 
-    @staticmethod
-    def _selected_model(models: Any, category: str) -> tuple[str, Any]:
-        """Return the single configured model or reject an ambiguous selection."""
-        if len(models) != 1:
-            raise ValueError(
-                f"Exactly one {category} model must be configured; "
-                f"found {list(models)}."
-            )
-        return next(iter(models.items()))
-
     def _create_mechanics(self, mesh_data: Any) -> tuple[Any, type]:
         """Build the configured mechanics formulation and select its solver."""
         mechanics = self.problem.mechanics
 
-        kinematics_name, _ = self._selected_model(
-            mechanics.kinematics.models,
-            "kinematics",
-        )
-        constitutive_name, constitutive_parameters = self._selected_model(
-            mechanics.constitutive.models,
-            "constitutive",
-        )
-        balance_name, _ = self._selected_model(
-            mechanics.balance.models,
-            "balance",
-        )
+        kinematics_name = mechanics.kinematics.type
+        constitutive_name = mechanics.constitutive.type
+        constitutive_parameters = mechanics.constitutive.parameters
+        balance_name = mechanics.balance.type
 
         if balance_name != "momentum":
             raise ValueError(

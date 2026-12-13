@@ -19,12 +19,8 @@ from granular_rves.numerical.formulation.hyperelasticity import (
     HyperelasticityFormulation,
 )
 from granular_rves.numerical.solver.nonlinear import NonlinearSteadySolver
-from granular_rves.problem.definition import (
-    BoundaryConditionDefinition,
-    BoundaryDefinition,
-)
 from granular_rves.problem.geometry.geometry_types.box import Box
-from granular_rves.problem.geometry.meshing import MeshSettings, create_mesh
+from granular_rves.meshing.generation import MeshSettings, create_mesh
 
 
 def test_neo_hookean_rough_contact_tangent_matches_residual_directional_derivative():
@@ -40,12 +36,6 @@ def test_neo_hookean_rough_contact_tangent_matches_residual_directional_derivati
     )
     domain = mesh_data.mesh
 
-    boundary = BoundaryConditionDefinition(
-        boundaries={
-            "zp": BoundaryDefinition(face="zp"),
-        },
-    )
-
     plane = RigidPlane(
         initial_point=(0.0, 0.0, 0.99),
         normal=(0.0, 0.0, -1.0),
@@ -58,8 +48,7 @@ def test_neo_hookean_rough_contact_tangent_matches_residual_directional_derivati
 
     contact_contribution = RoughContactContribution(
         mesh_data=mesh_data,
-        boundary=boundary,
-        boundary_name="zp",
+        region_name="zp",
         plane=plane,
         law=contact_law,
     )

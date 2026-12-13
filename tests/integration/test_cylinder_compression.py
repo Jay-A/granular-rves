@@ -21,7 +21,7 @@ from granular_rves.problem.definition import (
     RigidBodyConstraintDefinition,
 )
 from granular_rves.problem.geometry.geometry_types.cylinder import Cylinder
-from granular_rves.problem.geometry.meshing import (
+from granular_rves.meshing.generation import (
     MeshSettings,
     create_mesh,
 )

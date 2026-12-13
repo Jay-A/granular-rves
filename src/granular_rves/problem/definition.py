@@ -1,12 +1,8 @@
 """Declarative definitions of simulation problems.
 
-This module contains the problem-level data structures used to describe
-a simulation independently of numerical discretization and solver
-implementation.
-
-The definitions in this module describe what problem is being solved.
-They do not construct meshes, UFL forms, boundary measures, PETSc
-objects, or numerical solvers.
+These definitions describe a simulation independently of numerical
+discretization and solver implementation. They do not construct meshes,
+UFL forms, boundary measures, PETSc objects, or numerical solvers.
 """
 
 from __future__ import annotations
@@ -15,24 +11,99 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from granular_rves.mechanics.definitions import (
+    BalanceDefinition,
+    KinematicsDefinition,
+    MechanicsDefinition,
+    MaterialDefinition,
+)
 from granular_rves.mechanics.rigid_body import RigidBodyConstraintMode
 from granular_rves.problem.geometry.definition import GeometryDefinition
 
 
+def _validate_typed_parameters(
+    type_name: str,
+    parameters: Mapping[str, Any],
+    *,
+    label: str,
+) -> None:
+    if not isinstance(type_name, str):
+        raise TypeError(f"{label}.type must be a string.")
+    if not type_name.strip():
+        raise ValueError(f"{label}.type must not be empty.")
+    if not isinstance(parameters, Mapping):
+        raise TypeError(f"{label}.parameters must be a mapping.")
+
+
 @dataclass(frozen=True)
-class MeshDefinition:
-    """Definition of the mesh settings.
+class DiscretizationDefinition:
+    """Numerical representation and discretization settings for a body."""
 
-    Parameters
-    ----------
-    size
-        Characteristic mesh size.
-    order
-        Polynomial order of the finite-element approximation.
-    """
+    type: str
+    parameters: Mapping[str, Any]
 
-    size: float
-    order: int = 1
+    def __post_init__(self) -> None:
+        _validate_typed_parameters(
+            self.type, self.parameters, label="discretization"
+        )
+
+
+@dataclass(frozen=True)
+class MotionDefinition:
+    """Motion specification for a body."""
+
+    type: str
+    parameters: Mapping[str, Any]
+
+    def __post_init__(self) -> None:
+        _validate_typed_parameters(
+            self.type, self.parameters, label="motion"
+        )
+
+
+@dataclass(frozen=True)
+class MassPropertiesDefinition:
+    """Mass and inertia properties for a body."""
+
+    type: str
+    parameters: Mapping[str, Any]
+
+    def __post_init__(self) -> None:
+        _validate_typed_parameters(
+            self.type, self.parameters, label="mass_properties"
+        )
+
+
+@dataclass(frozen=True)
+class BodyDefinition:
+    """Composition of the physical and numerical definitions of a body."""
+
+    type: str
+    geometry: GeometryDefinition
+    discretization: DiscretizationDefinition | None = None
+    material: MaterialDefinition | None = None
+    motion: MotionDefinition | None = None
+    mass_properties: MassPropertiesDefinition | None = None
+
+    def __post_init__(self) -> None:
+        if self.type not in {"deformable", "rigid"}:
+            raise ValueError(
+                "body.type must be either 'deformable' or 'rigid'."
+            )
+
+        if not isinstance(self.geometry, GeometryDefinition):
+            raise TypeError("body.geometry must be a GeometryDefinition.")
+
+        if self.type == "deformable":
+            if self.discretization is None:
+                raise ValueError(
+                    "A deformable body requires a discretization."
+                )
+            if self.material is None:
+                raise ValueError("A deformable body requires a material.")
+
+        if self.type == "rigid" and self.material is not None:
+            raise ValueError("A rigid body cannot define a material.")
 
 
 @dataclass(frozen=True)
@@ -59,117 +130,27 @@ class SolverDefinition:
 
 
 @dataclass(frozen=True)
-class KinematicsDefinition:
-    """Definition of the kinematic model.
-
-    Parameters
-    ----------
-    models
-        Mapping of kinematic model names to their configuration.
-    """
-
-    models: Mapping[str, Mapping[str, Any]]
-
-
-@dataclass(frozen=True)
-class ConstitutiveDefinition:
-    """Definition of the constitutive model.
-
-    Parameters
-    ----------
-    models
-        Mapping of constitutive model names to their configuration.
-    """
-
-    models: Mapping[str, Mapping[str, Any]]
-
-
-@dataclass(frozen=True)
-class BalanceDefinition:
-    """Definition of the balance laws.
-
-    Parameters
-    ----------
-    models
-        Mapping of balance-law names to their configuration.
-    """
-
-    models: Mapping[str, Mapping[str, Any]]
-
-
-@dataclass(frozen=True)
-class MechanicsDefinition:
-    """Definition of the mechanics models.
-
-    Parameters
-    ----------
-    kinematics
-        Kinematic model definitions.
-    constitutive
-        Constitutive model definitions.
-    balance
-        Balance-law definitions.
-    """
-
-    kinematics: KinematicsDefinition
-    constitutive: ConstitutiveDefinition
-    balance: BalanceDefinition
-
-
-@dataclass(frozen=True)
-class BoundaryDefinition:
-    """Definition of a problem-level boundary.
-
-    A problem boundary associates a named physical boundary with a
-    geometry face. The association is declarative and does not resolve
-    the geometry face to mesh entities.
-
-    Parameters
-    ----------
-    face
-        Name of the geometry face associated with this problem boundary.
-    """
-
-    face: str
-
-
-@dataclass(frozen=True)
-class DirichletBoundaryDefinition:
-    """Definition of a Dirichlet condition on a problem boundary.
-
-    Parameters
-    ----------
-    component
-        Displacement component constrained by the Dirichlet condition.
-    value
-        Prescribed value, when applicable. A value of ``None`` indicates
-        that the current value is supplied separately by the loading
-        configuration.
-    """
-
-    component: str
-    value: float | None = None
-
-
-@dataclass(frozen=True)
 class BoundaryConditionDefinition:
-    """Collection of problem boundaries and boundary conditions.
+    """One condition applied to a named region of a body."""
 
-    Parameters
-    ----------
-    boundaries
-        Mapping from problem boundary names to their geometry-face
-        associations.
-    dirichlet
-        Mapping from problem boundary names to Dirichlet conditions.
-    """
+    body: str
+    region: str
+    type: str
+    parameters: Mapping[str, Any]
 
-    boundaries: Mapping[str, BoundaryDefinition] = field(
-        default_factory=dict
-    )
-    dirichlet: Mapping[str, DirichletBoundaryDefinition] = field(
-        default_factory=dict
-    )
+    def __post_init__(self) -> None:
+        for field_name in ("body", "region"):
+            value = getattr(self, field_name)
+            if not isinstance(value, str):
+                raise TypeError(f"boundary condition {field_name} must be a string.")
+            if not value.strip():
+                raise ValueError(f"boundary condition {field_name} must not be empty.")
+
+        _validate_typed_parameters(
+            self.type,
+            self.parameters,
+            label="boundary condition",
+        )
 
 
 @dataclass(frozen=True)
@@ -178,6 +159,7 @@ class ContactPairDefinition:
 
     participants: tuple[str, str]
     law: Mapping[str, Any]
+    name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -189,24 +171,28 @@ class ContactDefinition:
 
 @dataclass(frozen=True)
 class LoadingDefinition:
-    """Definition of the applied loading.
-
-    Exactly one of ``boundary`` and ``driver`` identifies the loading
-    target.
-    """
+    """Definition of applied loading."""
 
     type: str
     component: str
     value: float
-    boundary: str | None = None
+    body: str | None = None
+    region: str | None = None
     driver: str | None = None
 
     def __post_init__(self) -> None:
-        """Validate the loading target."""
-        if (self.boundary is None) == (self.driver is None):
+        has_body_region = self.body is not None and self.region is not None
+        has_partial_target = (self.body is None) != (self.region is None)
+
+        if has_partial_target:
             raise ValueError(
-                "Exactly one of loading.boundary or loading.driver "
-                "must be specified."
+                "Loading body and region must either both be specified "
+                "or both be omitted."
+            )
+
+        if has_body_region == (self.driver is not None):
+            raise ValueError(
+                "Specify exactly one loading target: body/region or driver."
             )
 
 
@@ -218,6 +204,7 @@ class ReactionDefinition:
     participant: str
     component: str
 
+
 @dataclass(frozen=True)
 class ParaViewOutputDefinition:
     """Definition of the ParaView output workflow."""
@@ -228,13 +215,7 @@ class ParaViewOutputDefinition:
 
 @dataclass(frozen=True)
 class OutputDefinition:
-    """Definition of simulation output.
-
-    Parameters
-    ----------
-    directory
-        Output directory.
-    """
+    """Definition of simulation output."""
 
     directory: str
     paraview: ParaViewOutputDefinition
@@ -244,36 +225,10 @@ class OutputDefinition:
 
 @dataclass(frozen=True)
 class RigidBodyConstraintDefinition:
-    """Definition of rigid-body constraint modes.
+    """Definition of rigid-body constraint modes for a deformable body."""
 
-    Parameters
-    ----------
-    reference_boundary
-        Name of the problem boundary used as the global reference
-        region for rigid-body constraint functionals. This refers to a
-        problem boundary, not directly to a geometry face.
-    translation_x
-        Constraint mode for rigid translation along the global x axis.
-    translation_y
-        Constraint mode for rigid translation along the global y axis.
-    translation_z
-        Constraint mode for rigid translation along the global z axis.
-    rotation_x
-        Constraint mode for rigid rotation about the global x axis.
-    rotation_y
-        Constraint mode for rigid rotation about the global y axis.
-    rotation_z
-        Constraint mode for rigid rotation about the global z axis.
-
-    Notes
-    -----
-    All rigid-body modes default to
-    :attr:`RigidBodyConstraintMode.UNCONSTRAINED`. This allows problem
-    definitions that are already physically constrained to omit a
-    ``constraints`` section entirely.
-    """
-
-    reference_boundary: str | None = None
+    reference_body: str | None = None
+    reference_region: str | None = None
     translation_x: RigidBodyConstraintMode = (
         RigidBodyConstraintMode.UNCONSTRAINED
     )
@@ -293,39 +248,23 @@ class RigidBodyConstraintDefinition:
         RigidBodyConstraintMode.UNCONSTRAINED
     )
 
+    def __post_init__(self) -> None:
+        if (self.reference_body is None) != (self.reference_region is None):
+            raise ValueError(
+                "Constraint reference_body and reference_region must "
+                "either both be specified or both be omitted."
+            )
+
 
 @dataclass(frozen=True)
 class ProblemDefinition:
-    """Complete declarative definition of a simulation problem.
-
-    Parameters
-    ----------
-    name
-        Problem name.
-    analysis
-        Analysis type identifier.
-    geometry
-        Geometry definition.
-    mesh
-        Mesh definition.
-    mechanics
-        Mechanics model definitions.
-    boundary
-        Problem boundary and boundary-condition definitions.
-    constraints
-        Rigid-body constraint definitions.
-    loading
-        Loading definition.
-    output
-        Output definition.
-    """
+    """Complete declarative definition of a simulation problem."""
 
     name: str
     analysis: str
-    geometry: GeometryDefinition
-    mesh: MeshDefinition
+    bodies: Mapping[str, BodyDefinition]
     mechanics: MechanicsDefinition
-    boundary: BoundaryConditionDefinition
+    boundary_conditions: tuple[BoundaryConditionDefinition, ...] = ()
     constraints: RigidBodyConstraintDefinition = field(
         default_factory=RigidBodyConstraintDefinition
     )
@@ -334,4 +273,24 @@ class ProblemDefinition:
     solver: SolverDefinition = field(default_factory=SolverDefinition)
     contact: ContactDefinition | None = None
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.bodies, Mapping):
+            raise TypeError("bodies must be a mapping.")
 
+        for name, body in self.bodies.items():
+            if not isinstance(name, str) or not name.strip():
+                raise ValueError("Body names must be non-empty strings.")
+            if not isinstance(body, BodyDefinition):
+                raise TypeError(
+                    f"Body {name!r} must be a BodyDefinition."
+                )
+
+        if not isinstance(self.boundary_conditions, tuple):
+            raise TypeError("boundary_conditions must be a tuple.")
+
+        for condition in self.boundary_conditions:
+            if not isinstance(condition, BoundaryConditionDefinition):
+                raise TypeError(
+                    "Each boundary condition must be a "
+                    "BoundaryConditionDefinition."
+                )

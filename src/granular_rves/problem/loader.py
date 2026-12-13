@@ -18,18 +18,21 @@ from typing import Any
 import yaml
 
 from granular_rves.mechanics.rigid_body import RigidBodyConstraintMode
-from granular_rves.problem.definition import (
+from granular_rves.mechanics.definitions import (
     BalanceDefinition,
+    KinematicsDefinition,
+    MechanicsDefinition,
+    MaterialDefinition,
+)
+from granular_rves.problem.definition import (
+    BodyDefinition,
+    DiscretizationDefinition,
+    MotionDefinition,
+    MassPropertiesDefinition,
     BoundaryConditionDefinition,
-    BoundaryDefinition,
-    ConstitutiveDefinition,
     ContactDefinition,
     ContactPairDefinition,
-    DirichletBoundaryDefinition,
-    KinematicsDefinition,
     LoadingDefinition,
-    MechanicsDefinition,
-    MeshDefinition,
     NonlinearSolverDefinition,
     OutputDefinition,
     ParaViewOutputDefinition,
@@ -38,7 +41,11 @@ from granular_rves.problem.definition import (
     RigidBodyConstraintDefinition,
     SolverDefinition,
 )
-from granular_rves.problem.geometry.definition import GeometryDefinition
+from granular_rves.problem.geometry.factory import create_geometry
+from granular_rves.problem.geometry.definition import (
+    GeometryDefinition,
+    RegionDefinition,
+)
 
 
 def load_problem(path: str | Path) -> ProblemDefinition:
@@ -94,36 +101,15 @@ def load_problem(path: str | Path) -> ProblemDefinition:
 def _build_problem_definition(
     data: dict[str, Any],
 ) -> ProblemDefinition:
-    """Construct a problem definition from parsed YAML data.
-
-    Parameters
-    ----------
-    data
-        Parsed YAML problem definition.
-
-    Returns
-    -------
-    ProblemDefinition
-        Structured problem definition.
-
-    Raises
-    ------
-    ValueError
-        If a required section is missing, contains an unsupported
-        configuration, or contains a reference to an undeclared
-        problem boundary.
-    """
+    """Construct a problem definition from parsed YAML data."""
     required_sections = (
         "name",
         "analysis",
-        "geometry",
-        "mesh",
+        "bodies",
         "mechanics",
-        "boundary",
         "loading",
         "output",
     )
-
     for section in required_sections:
         if section not in data:
             raise ValueError(
@@ -131,32 +117,37 @@ def _build_problem_definition(
             )
 
     analysis_data = data["analysis"]
-    geometry_data = data["geometry"]
-    mesh_data = data["mesh"]
+    bodies_data = data["bodies"]
     mechanics_data = data["mechanics"]
-    boundary_data = data["boundary"]
+    boundary_data = data.get("boundary_conditions", [])
     loading_data = data["loading"]
     output_data = data["output"]
 
     if not isinstance(analysis_data, dict):
         raise ValueError("analysis must be a YAML mapping.")
-
-    if not isinstance(mesh_data, dict):
-        raise ValueError("mesh must be a YAML mapping.")
-
+    if not isinstance(bodies_data, dict):
+        raise ValueError("bodies must be a YAML mapping.")
+    if not bodies_data:
+        raise ValueError("bodies must contain at least one body.")
     if not isinstance(mechanics_data, dict):
         raise ValueError("mechanics must be a YAML mapping.")
 
-    geometry = _build_geometry(geometry_data)
+    bodies = {}
+    for body_name, body_data in bodies_data.items():
+        if not isinstance(body_name, str) or not body_name.strip():
+            raise ValueError("Body names must be non-empty strings.")
+        bodies[body_name] = _build_body(body_data, body_name)
+
     mechanics = _build_mechanics(mechanics_data)
-    boundary = _build_boundary(boundary_data)
+    boundary_conditions = _build_boundary_conditions(boundary_data)
     contact = _build_contact(data.get("contact"))
     constraints = _build_constraints(data.get("constraints"))
     solver = _build_solver(data.get("solver"))
     loading = _build_loading(loading_data)
 
     _validate_boundary_references(
-        boundary=boundary,
+        bodies=bodies,
+        boundary_conditions=boundary_conditions,
         constraints=constraints,
         loading=loading,
         contact=contact,
@@ -179,13 +170,6 @@ def _build_problem_definition(
             f"Missing required analysis field: {exc.args[0]!r}."
         ) from exc
 
-    try:
-        mesh_size = mesh_data["size"]
-    except KeyError as exc:
-        raise ValueError(
-            f"Missing required mesh field: {exc.args[0]!r}."
-        ) from exc
-
     reaction_definitions = tuple(
         ReactionDefinition(
             name=str(reaction["name"]),
@@ -196,29 +180,22 @@ def _build_problem_definition(
     )
 
     paraview_data = output_data.get("paraview")
-
     if not isinstance(paraview_data, dict):
         raise ValueError("output.paraview must be a YAML mapping.")
-
     if "enabled" not in paraview_data:
         raise ValueError("Missing required output.paraview field: 'enabled'.")
-
     if type(paraview_data["enabled"]) is not bool:
         raise ValueError("output.paraview.enabled must be a boolean.")
-
     if "fields" not in paraview_data:
         raise ValueError("Missing required output.paraview field: 'fields'.")
 
     fields = paraview_data["fields"]
-
     if not isinstance(fields, list):
         raise ValueError("output.paraview.fields must be a list.")
-
     if any(not isinstance(name, str) or not name.strip() for name in fields):
         raise ValueError(
             "Every output.paraview.fields entry must be a non-empty string."
         )
-
     if len(fields) != len(set(fields)):
         raise ValueError("output.paraview.fields must not contain duplicates.")
 
@@ -230,13 +207,9 @@ def _build_problem_definition(
     return ProblemDefinition(
         name=str(data["name"]),
         analysis=str(analysis_type),
-        geometry=geometry,
-        mesh=MeshDefinition(
-            size=float(mesh_size),
-            order=int(mesh_data.get("order", 1)),
-        ),
+        bodies=bodies,
         mechanics=mechanics,
-        boundary=boundary,
+        boundary_conditions=boundary_conditions,
         constraints=constraints,
         loading=loading,
         output=OutputDefinition(
@@ -250,41 +223,69 @@ def _build_problem_definition(
     )
 
 
+def _validate_body_region_reference(
+    body_name: str,
+    region_name: str,
+    bodies: dict[str, BodyDefinition],
+    field_name: str,
+) -> None:
+    """Validate a body and one of its default or custom geometry facets."""
+    if body_name not in bodies:
+        raise ValueError(
+            f"{field_name} body {body_name!r} is not declared."
+        )
+
+    geometry_definition = bodies[body_name].geometry
+    geometry = create_geometry(geometry_definition)
+    available_facets = set(geometry.facet_names)
+    available_facets.update(geometry_definition.regions)
+
+    if region_name not in available_facets:
+        available = ", ".join(sorted(available_facets))
+        raise ValueError(
+            f"{field_name} region {region_name!r} is not declared "
+            f"on body {body_name!r}. Available facets: {available}"
+        )
+
+
 def _validate_boundary_references(
-    boundary: BoundaryConditionDefinition,
+    bodies: dict[str, BodyDefinition],
+    boundary_conditions: tuple[BoundaryConditionDefinition, ...],
     constraints: RigidBodyConstraintDefinition,
     loading: LoadingDefinition,
     contact: ContactDefinition | None,
 ) -> None:
-    """Validate problem-level references to boundaries and contact drivers."""
-    declared_boundaries = boundary.boundaries
-    reference_boundary = constraints.reference_boundary
-
-    if (
-        reference_boundary is not None
-        and reference_boundary not in declared_boundaries
-    ):
-        raise ValueError(
-            "constraints.reference_boundary "
-            f"{reference_boundary!r} is not declared "
-            "in the problem boundary registry."
+    """Validate body/region references and contact drivers."""
+    for index, condition in enumerate(boundary_conditions):
+        _validate_body_region_reference(
+            condition.body,
+            condition.region,
+            bodies,
+            f"boundary_conditions[{index}]",
         )
 
-    if loading.boundary is not None:
-        if loading.boundary not in declared_boundaries:
-            raise ValueError(
-                f"loading.boundary {loading.boundary!r} is not declared "
-                "in the problem boundary registry."
-            )
+    if constraints.reference_body is not None:
+        _validate_body_region_reference(
+            constraints.reference_body,
+            constraints.reference_region,
+            bodies,
+            "constraints",
+        )
+
+    if loading.body is not None:
+        _validate_body_region_reference(
+            loading.body,
+            loading.region,
+            bodies,
+            "loading",
+        )
 
     if loading.driver is not None:
-        contact_participants = set()
-        if contact is not None:
-            contact_participants = {
-                participant
-                for pair in contact.pairs
-                for participant in pair.participants
-            }
+        contact_participants = {
+            participant
+            for pair in contact.pairs
+            for participant in pair.participants
+        } if contact is not None else set()
 
         if loading.driver not in contact_participants:
             raise ValueError(
@@ -402,57 +403,31 @@ def _build_solver(data: dict[str, Any] | None) -> SolverDefinition:
 def _build_constraints(
     data: dict[str, Any] | None,
 ) -> RigidBodyConstraintDefinition:
-    """Construct the configured rigid-body constraint definition.
-
-    Parameters
-    ----------
-    data
-        Parsed ``constraints`` section from the YAML problem definition.
-        If ``None``, all rigid-body modes remain unconstrained.
-
-    Returns
-    -------
-    RigidBodyConstraintDefinition
-        Structured rigid-body constraint configuration.
-
-    Raises
-    ------
-    ValueError
-        If the constraints configuration is malformed or contains an
-        unsupported rigid-body constraint mode.
-
-    Notes
-    -----
-    ``reference_boundary`` identifies a problem boundary on which the
-    global rigid-body reference functionals are evaluated. It does not
-    directly identify a geometry face or mesh entity.
-
-    Boundary-name validation is performed by
-    :func:`_validate_boundary_references`, because it requires the
-    complete problem boundary registry.
-    """
+    """Construct the configured rigid-body constraint definition."""
     if data is None:
         return RigidBodyConstraintDefinition()
 
     if not isinstance(data, dict):
         raise ValueError("constraints must be a YAML mapping.")
 
-    reference_boundary = data.get("reference_boundary")
+    reference_body = data.get("reference_body")
+    reference_region = data.get("reference_region")
 
-    if reference_boundary is not None and not isinstance(
-        reference_boundary,
-        str,
-    ):
+    if reference_body is not None and not isinstance(reference_body, str):
+        raise ValueError("constraints.reference_body must be a string.")
+
+    if reference_region is not None and not isinstance(reference_region, str):
+        raise ValueError("constraints.reference_region must be a string.")
+
+    if (reference_body is None) != (reference_region is None):
         raise ValueError(
-            "constraints.reference_boundary must be a string."
+            "constraints.reference_body and reference_region "
+            "must both be specified or both be omitted."
         )
 
     rigid_body_data = data.get("rigid_body", {})
-
     if not isinstance(rigid_body_data, dict):
-        raise ValueError(
-            "constraints.rigid_body must be a YAML mapping."
-        )
+        raise ValueError("constraints.rigid_body must be a YAML mapping.")
 
     translation_data = rigid_body_data.get("translation", {})
     rotation_data = rigid_body_data.get("rotation", {})
@@ -468,50 +443,46 @@ def _build_constraints(
         )
 
     return RigidBodyConstraintDefinition(
-        reference_boundary=reference_boundary,
+        reference_body=reference_body,
+        reference_region=reference_region,
         translation_x=_parse_constraint_mode(
             translation_data.get(
-                "x",
-                RigidBodyConstraintMode.UNCONSTRAINED.value,
+                "x", RigidBodyConstraintMode.UNCONSTRAINED.value
             ),
             "constraints.rigid_body.translation.x",
         ),
         translation_y=_parse_constraint_mode(
             translation_data.get(
-                "y",
-                RigidBodyConstraintMode.UNCONSTRAINED.value,
+                "y", RigidBodyConstraintMode.UNCONSTRAINED.value
             ),
             "constraints.rigid_body.translation.y",
         ),
         translation_z=_parse_constraint_mode(
             translation_data.get(
-                "z",
-                RigidBodyConstraintMode.UNCONSTRAINED.value,
+                "z", RigidBodyConstraintMode.UNCONSTRAINED.value
             ),
             "constraints.rigid_body.translation.z",
         ),
         rotation_x=_parse_constraint_mode(
             rotation_data.get(
-                "x",
-                RigidBodyConstraintMode.UNCONSTRAINED.value,
+                "x", RigidBodyConstraintMode.UNCONSTRAINED.value
             ),
             "constraints.rigid_body.rotation.x",
         ),
         rotation_y=_parse_constraint_mode(
             rotation_data.get(
-                "y",
-                RigidBodyConstraintMode.UNCONSTRAINED.value,
+                "y", RigidBodyConstraintMode.UNCONSTRAINED.value
             ),
             "constraints.rigid_body.rotation.y",
         ),
         rotation_z=_parse_constraint_mode(
             rotation_data.get(
-                "z",
-                RigidBodyConstraintMode.UNCONSTRAINED.value,
+                "z", RigidBodyConstraintMode.UNCONSTRAINED.value
             ),
             "constraints.rigid_body.rotation.z",
         ),
     )
+
 
 
 def _parse_constraint_mode(
@@ -583,6 +554,14 @@ def _build_contact(
 
         if not isinstance(pair_data, dict):
             raise ValueError(f"{pair_label} must be a YAML mapping.")
+
+        pair_name = pair_data.get("name")
+        if pair_name is not None and (
+            not isinstance(pair_name, str) or not pair_name.strip()
+        ):
+            raise ValueError(
+                f"{pair_label}.name must be a non-empty string when provided."
+            )
 
         participants = pair_data.get("participants")
         if not isinstance(participants, list) or len(participants) != 2:
@@ -659,119 +638,82 @@ def _build_contact(
             ContactPairDefinition(
                 participants=tuple(participants),
                 law=normalized_law,
+                name=pair_name,
             )
         )
 
     return ContactDefinition(pairs=tuple(pairs))
 
 
-def _build_boundary(
-    data: dict[str, Any],
-) -> BoundaryConditionDefinition:
-    """Construct the configured problem boundaries.
+def _build_boundary_conditions(
+    data: Any,
+) -> tuple[BoundaryConditionDefinition, ...]:
+    """Construct independent body/region boundary-condition records."""
+    if data is None:
+        return ()
 
-    Parameters
-    ----------
-    data
-        Parsed ``boundary`` section from the YAML problem definition.
+    if not isinstance(data, list):
+        raise ValueError("boundary_conditions must be a YAML list.")
 
-    Returns
-    -------
-    BoundaryConditionDefinition
-        Structured problem boundaries and boundary conditions.
+    conditions = []
 
-    Raises
-    ------
-    ValueError
-        If the boundary definition is malformed, refers to an
-        undeclared problem boundary, or contains an unsupported
-        boundary-condition definition.
-    """
-    if not isinstance(data, dict):
-        raise ValueError("boundary must be a YAML mapping.")
+    for index, condition_data in enumerate(data):
+        label = f"boundary_conditions[{index}]"
 
-    dirichlet_data = data.get("dirichlet", {})
-
-    if not isinstance(dirichlet_data, dict):
-        raise ValueError(
-            "boundary.dirichlet must be a YAML mapping."
-        )
-
-    boundaries: dict[str, BoundaryDefinition] = {}
-
-    for boundary_name, definition_data in data.items():
-        if boundary_name == "dirichlet":
-            continue
-
-        if not isinstance(definition_data, dict):
-            raise ValueError(
-                f"Problem boundary {boundary_name!r} must be "
-                "a YAML mapping."
-            )
+        if not isinstance(condition_data, dict):
+            raise ValueError(f"{label} must be a YAML mapping.")
 
         try:
-            face = definition_data["face"]
+            body = condition_data["body"]
+            region = condition_data["region"]
+            condition_type = condition_data["type"]
         except KeyError as exc:
             raise ValueError(
-                f"Missing required boundary field {exc.args[0]!r} "
-                f"for problem boundary {boundary_name!r}."
+                f"Missing required field {exc.args[0]!r} in {label}."
             ) from exc
 
-        if not isinstance(face, str):
-            raise ValueError(
-                "Boundary field 'face' for problem boundary "
-                f"{boundary_name!r} must be a string."
-            )
+        for field_name, value in (
+            ("body", body),
+            ("region", region),
+            ("type", condition_type),
+        ):
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(
+                    f"{label}.{field_name} must be a non-empty string."
+                )
 
-        boundaries[str(boundary_name)] = BoundaryDefinition(
-            face=face,
+        parameters = condition_data.get("parameters", {})
+        if not isinstance(parameters, dict):
+            raise ValueError(f"{label}.parameters must be a YAML mapping.")
+
+        parameters = dict(parameters)
+
+        if condition_type == "displacement":
+            if not isinstance(parameters.get("component"), str):
+                raise ValueError(
+                    f"{label}.parameters.component must be a string."
+                )
+
+            value = parameters.get("value")
+            if value is not None:
+                try:
+                    parameters["value"] = float(value)
+                except (TypeError, ValueError) as exc:
+                    raise ValueError(
+                        f"{label}.parameters.value must be numeric or null."
+                    ) from exc
+
+        conditions.append(
+            BoundaryConditionDefinition(
+                body=body,
+                region=region,
+                type=condition_type,
+                parameters=parameters,
+            )
         )
 
-    dirichlet: dict[str, DirichletBoundaryDefinition] = {}
+    return tuple(conditions)
 
-    for boundary_name, definition_data in dirichlet_data.items():
-        boundary_name = str(boundary_name)
-
-        if boundary_name not in boundaries:
-            raise ValueError(
-                f"Dirichlet boundary {boundary_name!r} is not "
-                "declared in the problem boundary registry."
-            )
-
-        if not isinstance(definition_data, dict):
-            raise ValueError(
-                "Dirichlet boundary definition for "
-                f"{boundary_name!r} must be a YAML mapping."
-            )
-
-        try:
-            component = definition_data["component"]
-        except KeyError as exc:
-            raise ValueError(
-                f"Missing required Dirichlet field {exc.args[0]!r} "
-                f"for boundary {boundary_name!r}."
-            ) from exc
-
-        if not isinstance(component, str):
-            raise ValueError(
-                f"Dirichlet component for boundary "
-                f"{boundary_name!r} must be a string."
-            )
-
-        value = definition_data.get("value")
-
-        if value is not None:
-            value = float(value)
-
-        dirichlet[boundary_name] = DirichletBoundaryDefinition(
-            component=component,
-            value=value,
-        )
-
-    return BoundaryConditionDefinition(
-        boundaries=boundaries,
-        dirichlet=dirichlet,
-    )
 
 
 def _build_loading(
@@ -790,60 +732,68 @@ def _build_loading(
             f"Missing required loading field: {exc.args[0]!r}."
         ) from exc
 
-    boundary = data.get("boundary")
+    if not isinstance(loading_type, str) or not loading_type.strip():
+        raise ValueError("loading.type must be a non-empty string.")
+
+    if not isinstance(component, str) or not component.strip():
+        raise ValueError("loading.component must be a non-empty string.")
+
+    body = data.get("body")
+    region = data.get("region")
     driver = data.get("driver")
 
-    if (boundary is None) == (driver is None):
+    if (body is None) != (region is None):
         raise ValueError(
-            "Exactly one of loading.boundary or loading.driver "
-            "must be specified."
+            "loading.body and loading.region must both be specified "
+            "or both be omitted."
         )
 
-    if boundary is not None and not isinstance(boundary, str):
-        raise ValueError("loading.boundary must be a string.")
+    has_body_region = body is not None
+    has_driver = driver is not None
 
-    if driver is not None and not isinstance(driver, str):
-        raise ValueError("loading.driver must be a string.")
+    if has_body_region == has_driver:
+        raise ValueError(
+            "Specify exactly one loading target: body and region, "
+            "or driver."
+        )
 
-    if not isinstance(component, str):
-        raise ValueError("loading.component must be a string.")
+    for field_name, target in (
+        ("body", body),
+        ("region", region),
+        ("driver", driver),
+    ):
+        if target is not None and (
+            not isinstance(target, str) or not target.strip()
+        ):
+            raise ValueError(
+                f"loading.{field_name} must be a non-empty string."
+            )
+
+    try:
+        loading_value = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("loading.value must be numeric.") from exc
 
     return LoadingDefinition(
-        type=str(loading_type),
+        type=loading_type,
         component=component,
-        value=float(value),
-        boundary=boundary,
+        value=loading_value,
+        body=body,
+        region=region,
         driver=driver,
     )
+
 
 
 def _build_mechanics(
     data: dict[str, Any],
 ) -> MechanicsDefinition:
-    """Construct the configured mechanics definition.
-
-    Parameters
-    ----------
-    data
-        Parsed mechanics configuration.
-
-    Returns
-    -------
-    MechanicsDefinition
-        Structured mechanics definition.
-
-    Raises
-    ------
-    ValueError
-        If a mechanics section is malformed or does not contain
-        exactly one configured model.
-    """
+    """Construct the problem-level mechanics definition."""
     if not isinstance(data, dict):
         raise ValueError("mechanics must be a YAML mapping.")
 
     try:
         kinematics_data = data["kinematics"]
-        constitutive_data = data["constitutive"]
         balance_data = data["balance"]
     except KeyError as exc:
         raise ValueError(
@@ -854,12 +804,6 @@ def _build_mechanics(
         kinematics_data,
         "mechanics.kinematics",
     )
-
-    constitutive_type, constitutive_parameters = _single_model(
-        constitutive_data,
-        "mechanics.constitutive",
-    )
-
     balance_type, balance_parameters = _single_model(
         balance_data,
         "mechanics.balance",
@@ -867,19 +811,12 @@ def _build_mechanics(
 
     return MechanicsDefinition(
         kinematics=KinematicsDefinition(
-            models={
-                kinematics_type: kinematics_parameters,
-            },
-        ),
-        constitutive=ConstitutiveDefinition(
-            models={
-                constitutive_type: constitutive_parameters,
-            },
+            type=kinematics_type,
+            parameters=kinematics_parameters,
         ),
         balance=BalanceDefinition(
-            models={
-                balance_type: balance_parameters,
-            },
+            type=balance_type,
+            parameters=balance_parameters,
         ),
     )
 
@@ -929,34 +866,132 @@ def _single_model(
             "must be a YAML mapping."
         )
 
-    return str(model_name), dict(parameters)
+    return model_name, parameters
+
+
+
+def _typed_component_data(
+    data: Any,
+    field_name: str,
+) -> tuple[str, dict[str, Any]]:
+    """Parse a component expressed as a type and parameter mapping."""
+    if not isinstance(data, dict):
+        raise ValueError(f"{field_name} must be a YAML mapping.")
+
+    try:
+        component_type = data["type"]
+    except KeyError as exc:
+        raise ValueError(
+            f"Missing required field: {field_name}.type."
+        ) from exc
+
+    if not isinstance(component_type, str) or not component_type.strip():
+        raise ValueError(f"{field_name}.type must be a non-empty string.")
+
+    parameters = data.get("parameters", {})
+    if not isinstance(parameters, dict):
+        raise ValueError(f"{field_name}.parameters must be a YAML mapping.")
+
+    return component_type, parameters
+
+
+def _build_discretization(data: Any) -> DiscretizationDefinition:
+    """Construct a body's discretization definition."""
+    component_type, parameters = _typed_component_data(
+        data,
+        "discretization",
+    )
+    return DiscretizationDefinition(
+        type=component_type,
+        parameters=parameters,
+    )
+
+
+def _build_material(data: Any) -> MaterialDefinition:
+    """Construct a body's material definition."""
+    component_type, parameters = _typed_component_data(data, "material")
+    return MaterialDefinition(
+        type=component_type,
+        parameters=parameters,
+    )
+
+
+def _build_motion(data: Any) -> MotionDefinition:
+    """Construct a body's motion definition."""
+    component_type, parameters = _typed_component_data(data, "motion")
+    return MotionDefinition(
+        type=component_type,
+        parameters=parameters,
+    )
+
+
+def _build_mass_properties(data: Any) -> MassPropertiesDefinition:
+    """Construct a body's mass-properties definition."""
+    component_type, parameters = _typed_component_data(
+        data,
+        "mass_properties",
+    )
+    return MassPropertiesDefinition(
+        type=component_type,
+        parameters=parameters,
+    )
+
+
+def _build_body(data: Any, body_name: str) -> BodyDefinition:
+    """Construct one named body and its component definitions."""
+    if not isinstance(data, dict):
+        raise ValueError(f"bodies.{body_name} must be a YAML mapping.")
+
+    body_type = data.get("type")
+    if not isinstance(body_type, str) or not body_type.strip():
+        raise ValueError(f"bodies.{body_name}.type must be a non-empty string.")
+
+    if "geometry" not in data:
+        raise ValueError(f"Missing required field: bodies.{body_name}.geometry.")
+
+    geometry = _build_geometry(data["geometry"])
+
+    discretization = (
+        _build_discretization(data["discretization"])
+        if "discretization" in data
+        else None
+    )
+    material = (
+        _build_material(data["material"])
+        if "material" in data
+        else None
+    )
+    motion = (
+        _build_motion(data["motion"])
+        if "motion" in data
+        else None
+    )
+    mass_properties = (
+        _build_mass_properties(data["mass_properties"])
+        if "mass_properties" in data
+        else None
+    )
+
+    return BodyDefinition(
+        type=body_type,
+        geometry=geometry,
+        discretization=discretization,
+        material=material,
+        motion=motion,
+        mass_properties=mass_properties,
+    )
 
 
 def _build_geometry(
     data: dict[str, Any],
 ) -> GeometryDefinition:
-    """Construct the declarative geometry definition.
-
-    Parameters
-    ----------
-    data
-        Parsed geometry configuration.
-
-    Returns
-    -------
-    GeometryDefinition
-        Declarative geometry configuration.
-
-    Raises
-    ------
-    ValueError
-        If the geometry configuration is malformed or unsupported.
-    """
+    """Construct the declarative geometry definition."""
     if not isinstance(data, dict):
         raise ValueError("geometry must be a YAML mapping.")
 
     try:
         geometry_type = data["type"]
+        parameters = data["parameters"]
     except KeyError as exc:
         raise ValueError(
             f"Missing required geometry field: {exc.args[0]!r}."
@@ -965,21 +1000,49 @@ def _build_geometry(
     if not isinstance(geometry_type, str):
         raise ValueError("geometry.type must be a string.")
 
-    name = data.get("name")
+    if not isinstance(parameters, dict):
+        raise ValueError("geometry.parameters must be a YAML mapping.")
 
-    if name is not None and not isinstance(name, str):
-        raise ValueError("geometry.name must be a string.")
+    regions_data = data.get("regions", {})
+    if not isinstance(regions_data, dict):
+        raise ValueError("geometry.regions must be a YAML mapping.")
 
-    parameters = {
-        key: value
-        for key, value in data.items()
-        if key not in {"name", "type"}
-    }
+    regions = {}
+    for region_name, region_data in regions_data.items():
+        if not isinstance(region_name, str) or not region_name.strip():
+            raise ValueError("Geometry region names must be non-empty strings.")
+        if not isinstance(region_data, dict):
+            raise ValueError(
+                f"geometry.regions.{region_name} must be a YAML mapping."
+            )
+
+        try:
+            region_type = region_data["type"]
+        except KeyError as exc:
+            raise ValueError(
+                f"Missing required field in geometry.regions.{region_name}: "
+                f"{exc.args[0]!r}."
+            ) from exc
+
+        if not isinstance(region_type, str):
+            raise ValueError(
+                f"geometry.regions.{region_name}.type must be a string."
+            )
+
+        region_parameters = region_data.get("parameters", {})
+        if not isinstance(region_parameters, dict):
+            raise ValueError(
+                f"geometry.regions.{region_name}.parameters "
+                "must be a YAML mapping."
+            )
+
+        regions[region_name] = RegionDefinition(
+            type=region_type,
+            parameters=region_parameters,
+        )
 
     return GeometryDefinition(
         type=geometry_type,
         parameters=parameters,
-        name=name,
+        regions=regions,
     )
-
-

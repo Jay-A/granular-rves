@@ -135,22 +135,6 @@ def test_constraints_ignore_unconstrained_modes(formulation):
     assert constraints == []
 
 
-def test_constraints_ignore_zero_modes(formulation):
-    """ZERO modes are not translated by the variational formulation yet."""
-    definition = RigidBodyConstraintDefinition(
-        translation_x=RigidBodyConstraintMode.ZERO,
-        translation_y=RigidBodyConstraintMode.ZERO,
-        translation_z=RigidBodyConstraintMode.ZERO,
-        rotation_x=RigidBodyConstraintMode.ZERO,
-        rotation_y=RigidBodyConstraintMode.ZERO,
-        rotation_z=RigidBodyConstraintMode.ZERO,
-    )
-
-    constraints = formulation.constraints(definition)
-
-    assert constraints == []
-
-
 def test_translation_x_uses_x_displacement_component(formulation):
     """Translation-x integrates the x displacement component."""
     form = formulation.translation_x()
@@ -175,10 +159,14 @@ def test_translation_z_uses_z_displacement_component(formulation):
     assert str(integrand) == "v_1[2]"
 
 
-def test_rotation_z_has_expected_coordinate_structure(formulation):
-    """Rotation-z contains the x*u_y-y*u_x rigid-body functional."""
-    form = formulation.rotation_z()
-    integrand = form.integrals()[0].integrand()
+def test_rotation_z_uses_reference_region_centroid(formulation):
+    """Rotation-z measures displacement relative to the region centroid."""
+    assert formulation.reference_point == pytest.approx((0.5, 0.5, 0.5))
 
-    assert str(integrand) == "x[0] * v_1[1] + -1 * v_1[0] * x[1]"
+    form = formulation.rotation_z()
+    integrand = str(form.integrals()[0].integrand())
+
+    assert "x[0]" in integrand
+    assert "x[1]" in integrand
+    assert "0.5" in integrand
 

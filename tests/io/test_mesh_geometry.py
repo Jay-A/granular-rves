@@ -5,7 +5,7 @@ from dolfinx import fem
 
 from granular_rves.io.mesh_geometry import MeshGeometryUpdater
 from granular_rves.problem.geometry.geometry_types.cylinder import Cylinder
-from granular_rves.problem.geometry.meshing import MeshSettings, create_mesh
+from granular_rves.meshing.generation import MeshSettings, create_mesh
 
 
 def test_mesh_geometry_updater_affine_deformation_and_restore() -> None:

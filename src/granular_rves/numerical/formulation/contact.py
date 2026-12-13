@@ -54,8 +54,7 @@ class FrictionlessContactContribution:
     def __init__(
         self,
         mesh_data: Any,
-        boundary: Any,
-        boundary_name: str,
+        region_name: str,
         plane: RigidPlane,
         law: FrictionlessContact,
         participant: str | None = None,
@@ -74,8 +73,7 @@ class FrictionlessContactContribution:
 
         self.measure = create_boundary_measure(
             mesh_data,
-            boundary,
-            boundary_name,
+            region_name,
         )
 
     def update_plane_position(self) -> None:
@@ -174,8 +172,7 @@ class RoughContactContribution:
     def __init__(
         self,
         mesh_data: Any,
-        boundary: Any,
-        boundary_name: str,
+        region_name: str,
         plane: RigidPlane,
         law: RoughContact,
         participant: str | None = None,
@@ -201,8 +198,7 @@ class RoughContactContribution:
 
         self.measure = create_boundary_measure(
             mesh_data,
-            boundary,
-            boundary_name,
+            region_name,
         )
 
     def update_plane_position(self) -> None:

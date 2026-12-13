@@ -9,7 +9,7 @@ from dolfinx import fem
 
 from granular_rves.io.output import ParaViewOutputManager
 from granular_rves.problem.geometry.geometry_types.cylinder import Cylinder
-from granular_rves.problem.geometry.meshing import MeshSettings, create_mesh
+from granular_rves.meshing.generation import MeshSettings, create_mesh
 
 
 def test_paraview_output_writes_material_and_spatial_states():

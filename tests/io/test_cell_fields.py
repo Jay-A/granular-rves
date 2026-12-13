@@ -8,7 +8,7 @@ from granular_rves.mechanics.kinematics.deformation import (
     jacobian,
 )
 from granular_rves.problem.geometry.geometry_types.cylinder import Cylinder
-from granular_rves.problem.geometry.meshing import MeshSettings, create_mesh
+from granular_rves.meshing.generation import MeshSettings, create_mesh
 
 
 def test_cell_average_scalar_and_tensor_fields():

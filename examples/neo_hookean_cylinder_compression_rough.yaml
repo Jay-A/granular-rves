@@ -29,7 +29,7 @@ geometry:
   radius: 0.5
 
 mesh:
-  size: 0.1
+  size: 0.05
 
 mechanics:
   kinematics:
@@ -52,7 +52,7 @@ loading:
   type: displacement
   driver: domain_boundary_zp
   component: z
-  value: -0.1
+  value: -0.2165
 
 contact:
   pairs:

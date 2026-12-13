@@ -14,12 +14,8 @@ from granular_rves.numerical.formulation.contact import (
     FrictionlessContactContribution,
     RoughContactContribution,
 )
-from granular_rves.problem.definition import (
-    BoundaryConditionDefinition,
-    BoundaryDefinition,
-)
 from granular_rves.problem.geometry.geometry_types.cylinder import Cylinder
-from granular_rves.problem.geometry.meshing import MeshSettings, create_mesh
+from granular_rves.meshing.generation import MeshSettings, create_mesh
 from granular_rves.mechanics.contact.rough import RoughContact
 
 
@@ -35,17 +31,6 @@ def make_mesh_data():
         geometry=[geometry],
         settings=MeshSettings(characteristic_length=0.5),
         comm=MPI.COMM_SELF,
-    )
-
-
-def make_boundary_definition():
-    """Create the cylinder boundary registry."""
-    return BoundaryConditionDefinition(
-        boundaries={
-            "bottom": BoundaryDefinition(face="bottom"),
-            "top": BoundaryDefinition(face="top"),
-            "lateral": BoundaryDefinition(face="lateral"),
-        },
     )
 
 
@@ -77,8 +62,7 @@ def test_frictionless_contact_virtual_work(plane_z, expected_sign):
 
     contribution = FrictionlessContactContribution(
         mesh_data=mesh_data,
-        boundary=make_boundary_definition(),
-        boundary_name="top",
+        region_name="top",
         plane=plane,
         law=law,
     )
@@ -124,8 +108,7 @@ def test_frictionless_contact_uses_nanson_surface_area():
 
     contribution = FrictionlessContactContribution(
         mesh_data=mesh_data,
-        boundary=make_boundary_definition(),
-        boundary_name="top",
+        region_name="top",
         plane=plane,
         law=law,
     )
@@ -193,8 +176,7 @@ def test_rough_contact_has_no_tangential_force_at_zero_slip():
 
     contribution = RoughContactContribution(
         mesh_data=mesh_data,
-        boundary=make_boundary_definition(),
-        boundary_name="top",
+        region_name="top",
         plane=plane,
         law=RoughContact(
             penalty_stiffness=1000.0,
@@ -247,8 +229,7 @@ def test_rough_contact_resists_tangential_slip():
 
     contribution = RoughContactContribution(
         mesh_data=mesh_data,
-        boundary=make_boundary_definition(),
-        boundary_name="top",
+        region_name="top",
         plane=plane,
         law=RoughContact(
             penalty_stiffness=1000.0,
@@ -298,8 +279,7 @@ def test_rough_contact_has_no_tangential_force_when_separated():
 
     contribution = RoughContactContribution(
         mesh_data=mesh_data,
-        boundary=make_boundary_definition(),
-        boundary_name="top",
+        region_name="top",
         plane=plane,
         law=RoughContact(
             penalty_stiffness=1000.0,
@@ -344,8 +324,7 @@ def test_frictionless_contact_reaction_matches_integrated_traction():
     )
     contribution = FrictionlessContactContribution(
         mesh_data=mesh_data,
-        boundary=make_boundary_definition(),
-        boundary_name="top",
+        region_name="top",
         plane=plane,
         law=FrictionlessContact(penalty_stiffness=penalty_stiffness),
         participant="domain_boundary_zp",

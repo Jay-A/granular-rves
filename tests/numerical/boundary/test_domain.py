@@ -8,7 +8,7 @@ from granular_rves.numerical.boundary.domain import (
     resolve_domain_boundary_facets,
 )
 from granular_rves.problem.geometry.geometry_types.cylinder import Cylinder
-from granular_rves.problem.geometry.meshing import MeshSettings, create_mesh
+from granular_rves.meshing.generation import MeshSettings, create_mesh
 
 
 @pytest.fixture

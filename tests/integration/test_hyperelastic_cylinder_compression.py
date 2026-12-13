@@ -28,7 +28,7 @@ from granular_rves.problem.definition import (
     RigidBodyConstraintMode,
 )
 from granular_rves.problem.geometry.geometry_types.cylinder import Cylinder
-from granular_rves.problem.geometry.meshing import MeshSettings, create_mesh
+from granular_rves.meshing.generation import MeshSettings, create_mesh
 
 YOUNGS_MODULUS = 1.0e6
 POISSON_RATIO = 0.3

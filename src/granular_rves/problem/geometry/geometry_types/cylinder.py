@@ -3,9 +3,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from math import isfinite
-from typing import Any
+from typing import Any, ClassVar
 
-from granular_rves.problem.geometry.meshing import GeometryEntities
+from granular_rves.meshing.generation import GeometryEntities
 
 
 @dataclass(frozen=True)
@@ -40,6 +40,8 @@ class Cylinder:
     Gmsh, but does not generate a finite-element mesh or create a
     DOLFINx mesh.
     """
+
+    facet_names: ClassVar[tuple[str, ...]] = ("top", "bottom", "lateral")
 
     x0: Sequence[float]
     x1: Sequence[float]
