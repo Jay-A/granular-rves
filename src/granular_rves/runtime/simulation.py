@@ -8,6 +8,9 @@ from typing import Any
 from pycaliper.high_level import annotate_function
 
 from granular_rves.runtime.logger.run_logger import RunLogger
+from granular_rves.runtime.simulation_stages.stage0_preflight import (
+    PreflightStage,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -43,57 +46,26 @@ class SimulationManager:
 
         self.run_logger.start()
 
-        for stage_name in self.STAGES:
-            self.run_logger.stage(stage_name, "PENDING")
+        # ------------------------------------------------------------
+        # Stage 0: Preflight Check
+        # ------------------------------------------------------------
+        preflight_stage = PreflightStage(
+            problem=self.problem,
+            report=self.report,
+        )
+        preflight_result = preflight_stage.run()
+
+        # self.run_logger.stage(
+        #     preflight_result.stage,
+        #     preflight_result.status.name,
+        # )
+
+        if not preflight_result.can_proceed:
+            return None
 
         # Development checkpoint:
-        # Execution is intentionally paused before Stage 0.
-        # Enable stages individually as their implementations are completed.
+        # Execution is intentionally paused after Stage 0.
 
-        return None
-
-        # ------------------------------------------------------------
-        # Stage 0: Preflight health check
-        # ------------------------------------------------------------
-        # preflight_report = self._preflight_health_check()
-        # if not preflight_report.passed:
-        #     return None
-
-        # ------------------------------------------------------------
-        # Stage 1: Build numerical problem
-        # ------------------------------------------------------------
-        # numerical_problem = self._build_numerical_problem()
-
-        # ------------------------------------------------------------
-        # Stage 2: Select analysis strategy
-        # ------------------------------------------------------------
-        # analysis = self._select_analysis_strategy(numerical_problem)
-
-        # ------------------------------------------------------------
-        # Stage 3: Create nonlinear solver
-        # ------------------------------------------------------------
-        # nonlinear_solver = self._create_nonlinear_solver(
-        #     numerical_problem
-        # )
-
-        # ------------------------------------------------------------
-        # Stage 4: Execute analysis
-        # ------------------------------------------------------------
-        # solution = self._execute_analysis(
-        #     numerical_problem,
-        #     analysis,
-        #     nonlinear_solver,
-        # )
-
-        # ------------------------------------------------------------
-        # Stage 5: Finalize simulation
-        # ------------------------------------------------------------
-        # return self._finalize_simulation(solution)
-
-    @annotate_function()
-    def _preflight_health_check(self) -> Any:
-        """Stage 0: Check problem configuration and runtime readiness."""
-        self.report("Stage 0: Preflight health check.")
         return None
 
     @annotate_function()

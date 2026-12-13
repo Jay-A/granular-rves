@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from granular_rves.common.validation import ValidationResult
 from granular_rves.mechanics.definitions import (
     BalanceDefinition,
     KinematicsDefinition,
@@ -142,9 +143,13 @@ class BoundaryConditionDefinition:
         for field_name in ("body", "region"):
             value = getattr(self, field_name)
             if not isinstance(value, str):
-                raise TypeError(f"boundary condition {field_name} must be a string.")
+                raise TypeError(
+                    f"boundary condition {field_name} must be a string."
+                )
             if not value.strip():
-                raise ValueError(f"boundary condition {field_name} must not be empty.")
+                raise ValueError(
+                    f"boundary condition {field_name} must not be empty."
+                )
 
         _validate_typed_parameters(
             self.type,
@@ -294,3 +299,44 @@ class ProblemDefinition:
                     "Each boundary condition must be a "
                     "BoundaryConditionDefinition."
                 )
+
+    def validate(self) -> ValidationResult:
+        """Validate problem-level consistency and simulation readiness."""
+
+        result = ValidationResult()
+        category = result.add_category("Problem Definition")
+
+        if not isinstance(self.name, str) or not self.name.strip():
+            message = "Problem name must be a non-empty string."
+            category.errors.append(message)
+            result.errors.append(message)
+
+        if not isinstance(self.analysis, str) or not self.analysis.strip():
+            message = "Analysis type must be a non-empty string."
+            category.errors.append(message)
+            result.errors.append(message)
+
+        if not self.bodies:
+            message = "Problem must define at least one body."
+            category.errors.append(message)
+            result.errors.append(message)
+
+        for condition in self.boundary_conditions:
+            if condition.body not in self.bodies:
+                message = (
+                    f"Boundary condition references undefined body "
+                    f"{condition.body!r}."
+                )
+                category.errors.append(message)
+                result.errors.append(message)
+
+        if self.loading is not None and self.loading.body is not None:
+            if self.loading.body not in self.bodies:
+                message = (
+                    f"Loading references undefined body "
+                    f"{self.loading.body!r}."
+                )
+                category.errors.append(message)
+                result.errors.append(message)
+
+        return result
