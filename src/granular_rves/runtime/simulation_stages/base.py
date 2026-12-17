@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
+from granular_rves.constants import INCOMPLETE
 
 logger = logging.getLogger(__name__)
 
@@ -18,6 +19,7 @@ class StageStatus(Enum):
     PENDING = "pending"
     RUNNING = "running"
     COMPLETED = "completed"
+    SKIPPED = "skipped"
     FAILED = "failed"
 
 
@@ -38,6 +40,7 @@ class StageResult:
     message: str = ""
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    substage_results: list[StageResult] = field(default_factory=list)
     disposition: StageDisposition = StageDisposition.CONTINUE
 
     @property
@@ -49,7 +52,7 @@ class StageResult:
     def can_proceed(self) -> bool:
         """Whether the simulation may advance to the next stage."""
         return (
-            self.success
+            self.status in (StageStatus.COMPLETED, StageStatus.SKIPPED)
             and self.disposition is StageDisposition.CONTINUE
         )
 
@@ -59,15 +62,16 @@ class SimulationStage(ABC):
 
     name = "Unnamed stage"
 
-    def __init__(self, report=None) -> None:
+    def __init__(self, report=None, nested_level: int = 0):
         self.report = report or logger.info
         self.status = StageStatus.PENDING
+        self.nested_level = nested_level
 
     def run(self) -> StageResult:
         """Execute the stage with common status and error handling."""
 
         self.status = StageStatus.RUNNING
-        self.report(f"{self.name}: started.")
+        self._report(f"{self.name}: started.")
 
         try:
             result = self.execute()
@@ -75,7 +79,14 @@ class SimulationStage(ABC):
             if isinstance(result, StageResult):
                 stage_result = result
                 stage_result.stage = self.name
-                stage_result.status = StageStatus.COMPLETED
+
+            elif result == INCOMPLETE:
+                stage_result = StageResult(
+                    stage=self.name,
+                    status=StageStatus.SKIPPED,
+                    message=f"{self.name} not implemented.",
+                )
+
             else:
                 stage_result = StageResult(
                     stage=self.name,
@@ -84,8 +95,10 @@ class SimulationStage(ABC):
                     message=f"{self.name} completed successfully.",
                 )
 
-            self.status = StageStatus.COMPLETED
-            self.report(stage_result.message)
+            self.status = stage_result.status
+
+            if stage_result.message:
+                self._report(stage_result.message)
 
             return stage_result
 
@@ -94,7 +107,7 @@ class SimulationStage(ABC):
             message = f"{self.name} failed: {exc}"
 
             logger.exception(message)
-            self.report(message)
+            self._report(message)
 
             return StageResult(
                 stage=self.name,
@@ -103,6 +116,12 @@ class SimulationStage(ABC):
                 errors=[str(exc)],
                 disposition=StageDisposition.STOP,
             )
+
+    def _report(self, message: str) -> None:
+        """Report a message using the stage's nesting level."""
+
+        indentation = " " * (2 * self.nested_level)
+        self.report(f"{indentation}{message}")
 
     @abstractmethod
     def execute(self) -> Any:
