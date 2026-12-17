@@ -14,10 +14,10 @@ from granular_rves.runtime.simulation_stages.base import (
 from granular_rves.runtime.body import create_body_registry
 
 
-class BuildNumericalProblemStage(SimulationStage):
+class ProblemBuilderStage(SimulationStage):
     """Construct the complete runtime and numerical problem."""
 
-    name = "Stage 1: Build Numerical Problem"
+    name = "Stage 1: Build Problem"
 
     def __init__(self, problem: Any, report=None) -> None:
         super().__init__(report=report)

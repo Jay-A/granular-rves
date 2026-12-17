@@ -10,7 +10,7 @@ from pycaliper.high_level import annotate_function
 from granular_rves.runtime.logger.run_logger import RunLogger
 from granular_rves.runtime.simulation_stages import (
     PreflightStage,
-    BuildNumericalProblemStage,
+    ProblemBuilderStage,
 )
 
 logger = logging.getLogger(__name__)
@@ -21,7 +21,7 @@ class SimulationManager:
 
     STAGES = (
         "Stage 0: Preflight Check",
-        "Stage 1: Build Numerical Problem",
+        "Stage 1: Build Problem",
         "Stage 2: Select Analysis Strategy",
         "Stage 3: Create Nonlinear Solver",
         "Stage 4: Execute Analysis",
@@ -56,14 +56,14 @@ class SimulationManager:
         if not preflight_result.can_proceed:
             return None
 
-        # Stage 1: Build Numerical Problem
-        build_numerical_problem_stage = BuildNumericalProblemStage(
+        # Stage 1: Build Problem
+        problem_builder_stage = ProblemBuilderStage(
             problem=self.problem,
             report=self.report,
         )
-        build_numerical_problem_result = build_numerical_problem_stage.run()
+        problem_builder_result = problem_builder_stage.run()
 
-        if not build_numerical_problem_result.can_proceed:
+        if not problem_builder_result.can_proceed:
             return None
 
         return None
