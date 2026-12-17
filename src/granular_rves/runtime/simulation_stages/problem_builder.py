@@ -1,181 +1,175 @@
-"""Stage 1: Build the global numerical problem."""
+"""Stage 1: Construct the coupled simulation problem."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Any
 
-from pycaliper.high_level import annotate_function
-
-from granular_rves.constants import INCOMPLETE
-from granular_rves.runtime.body import create_body_registry
+from granular_rves.runtime.body import (
+    BodyRegistry,
+    create_body_registry,
+)
 from granular_rves.runtime.simulation_stages.base import (
     SimulationStage,
-    StageDisposition,
     StageResult,
     StageStatus,
 )
-from granular_rves.runtime.simulation_stages.substage import SubStage
 
 
 class ProblemBuilderStage(SimulationStage):
-    """Coordinate construction of the complete numerical problem."""
+    """Orchestrate construction of the coupled simulation problem.
+
+    Stage 1 constructs the physical and numerical problem. It does not
+    perform nonlinear solution or time integration.
+    """
 
     name = "Stage 1: Build Problem"
 
-    def __init__(self, problem: Any, report=None) -> None:
+    def __init__(
+        self,
+        problem: Any,
+        report=None,
+        comm: Any | None = None,
+    ) -> None:
         super().__init__(report=report)
         self.problem = problem
-        self.substage_results: list[StageResult] = []
+        self.comm = comm
+        self.body_registry: BodyRegistry | None = None
+        self._stage_status: dict[str, str] = {}
 
-    @annotate_function()
     def execute(self) -> StageResult:
-        """Execute the problem construction sequence."""
+        """Execute the Stage 1 construction sequence."""
 
-        construction_steps = (
-            ("Build Body Runtimes", self._build_bodies),
-            ("Build Formulations", self._build_formulations),
-            ("Resolve Boundary Conditions", self._resolve_boundary_conditions),
-            ("Configure Loading", self._build_loading),
-            ("Build Contact Interactions", self._build_contact),
-            ("Build Constraints", self._build_constraints),
-            ("Assemble Global Problem", self._assemble_global_problem),
-        )
+        self.report("Stage 1: Building simulation problem")
 
-        self.substage_results = []
+        self._run_substage("1.1 Bodies", self._build_bodies)
 
-        for name, operation in construction_steps:
-            result = self._run_substage(name, operation)
-
-            if not result.can_proceed:
-                return self._create_result(
-                    status=StageStatus.FAILED,
-                    disposition=StageDisposition.STOP,
-                    message=f"Construction stopped at '{name}'.",
-                    data=result.data,
-                )
-
-        return self._create_result(
-            status=StageStatus.COMPLETED,
-            disposition=StageDisposition.CONTINUE,
-            message="Problem construction completed successfully.",
-            data=self.substage_results[-1].data,
-        )
-
-    def _run_substage(
-        self,
-        name: str,
-        operation: Callable[[], Any],
-    ) -> StageResult:
-        """Execute one construction operation and retain its result."""
-
-        substage = SubStage(
-            name=name,
-            execute=operation,
-            parent_stage=self,
-        )
-
-        result = substage.run()
-        self.substage_results.append(result)
-
-        return result
-
-    def _create_result(
-        self,
-        status: StageStatus,
-        disposition: StageDisposition,
-        message: str,
-        data: Any = None,
-    ) -> StageResult:
-        """Create the parent result and its readable execution history."""
-
-        history = [
-            f"[{result.status.value.upper()}] {result.stage}"
-            for result in self.substage_results
-        ]
-
-        completed_names = {
-            result.stage for result in self.substage_results
-        }
-
-        construction_steps = (
-            "Build Body Runtimes",
-            "Build Formulations",
-            "Resolve Boundary Conditions",
-            "Configure Loading",
-            "Build Contact Interactions",
-            "Build Constraints",
-            "Assemble Global Problem",
-        )
-
-        history.extend(
-            f"[NOT RUN] {name}"
-            for name in construction_steps
-            if name not in completed_names
-        )
-
-        report = "\n".join(
-            [
-                message,
-                "",
-                "Construction history:",
-                *history,
-            ]
-        )
-
-        errors = [
-            error
-            for result in self.substage_results
-            for error in result.errors
-        ]
+        # Future Stage 1 construction sequence:
+        #
+        # self._run_substage(
+        #     "1.2 Formulations",
+        #     self._build_formulations,
+        # )
+        # self._run_substage(
+        #     "1.3 Resolve Boundary Conditions",
+        #     self._resolve_boundary_conditions,
+        # )
+        # self._run_substage(
+        #     "1.4 Configure Loading",
+        #     self._configure_loading,
+        # )
+        # self._run_substage(
+        #     "1.5 Build Contact Interactions",
+        #     self._build_contact_interactions,
+        # )
+        # self._run_substage(
+        #     "1.6 Build Constraints",
+        #     self._build_constraints,
+        # )
+        # numerical_problem = self._run_substage(
+        #     "1.7 Assemble Global Problem",
+        #     self._assemble_global_problem,
+        # )
 
         return StageResult(
             stage=self.name,
-            status=status,
-            data=data,
-            message=report,
-            errors=errors,
-            disposition=disposition,
-            substage_results=self.substage_results.copy(),
+            status=StageStatus.COMPLETED,
+            data=self.body_registry,
+            message="Stage 1.1: Body construction completed.",
         )
 
-    def _build_bodies(self) -> Any:
-        """Create body runtimes and their meshes."""
+    def _run_substage(self, name: str, operation: Any) -> Any:
+        """Execute and report one construction substage."""
 
-        self.body_registry = create_body_registry(self.problem.bodies)
+        self.report(f"  {name}")
+        result = operation()
+        self._stage_status[name] = "complete"
+        return result
+
+    # ------------------------------------------------------------------
+    # Stage 1.1: Bodies
+    # ------------------------------------------------------------------
+
+    def _build_bodies(self) -> BodyRegistry:
+        """Construct bodies and their body-owned discretizations."""
+
+        self.body_registry = create_body_registry(
+            self.problem.bodies,
+            comm=self.comm,
+        )
 
         for body in self.body_registry.bodies.values():
-            mesh_status = (
-                "mesh generated"
-                if body.mesh_data is not None
-                else "meshless"
-            )
-            self.report(
-                f"    - {body.name}: {body.definition.type}, {mesh_status}"
-            )
+            if body.discretization is None:
+                status = "rigid, no FE discretization"
+            else:
+                discretization = body.discretization
+                mesh = discretization.mesh.mesh
+                field_names = ", ".join(sorted(discretization.fields))
+
+                status = (
+                    f"deformable, mesh generated, "
+                    f"{mesh.geometry.dim}D, fields: {field_names}"
+                )
+
+            self.report(f"    - {body.name}: {status}")
 
         return self.body_registry
 
-    def _build_formulations(self) -> int:
-        """Create one formulation for each deformable body."""
-        return INCOMPLETE
+    # ------------------------------------------------------------------
+    # Stage 1.2: Formulations
+    # ------------------------------------------------------------------
 
-    def _resolve_boundary_conditions(self) -> int:
-        """Resolve body-local boundary conditions."""
-        return INCOMPLETE
+    def _build_formulations(self) -> Any:
+        """Construct body physics and formulations."""
+        raise NotImplementedError(
+            "Stage 1.2: Formulation construction has not been implemented."
+        )
 
-    def _build_loading(self) -> int:
-        """Configure loads and prescribed motion."""
-        return INCOMPLETE
+    # ------------------------------------------------------------------
+    # Stage 1.3: Boundary conditions
+    # ------------------------------------------------------------------
 
-    def _build_contact(self) -> int:
-        """Build interactions between participating bodies."""
-        return INCOMPLETE
+    def _resolve_boundary_conditions(self) -> Any:
+        """Resolve boundary-condition definitions against body regions."""
+        raise NotImplementedError(
+            "Stage 1.3: Boundary-condition resolution has not been implemented."
+        )
 
-    def _build_constraints(self) -> int:
-        """Configure global and body-related constraints."""
-        return INCOMPLETE
+    # ------------------------------------------------------------------
+    # Stage 1.4: Loading
+    # ------------------------------------------------------------------
 
-    def _assemble_global_problem(self) -> int:
-        """Assemble the global coupled numerical problem."""
-        return INCOMPLETE
+    def _configure_loading(self) -> Any:
+        """Configure external loading and prescribed actions."""
+        raise NotImplementedError(
+            "Stage 1.4: Loading configuration has not been implemented."
+        )
+
+    # ------------------------------------------------------------------
+    # Stage 1.5: Interactions
+    # ------------------------------------------------------------------
+
+    def _build_contact_interactions(self) -> Any:
+        """Construct contact and other body interactions."""
+        raise NotImplementedError(
+            "Stage 1.5: Interaction construction has not been implemented."
+        )
+
+    # ------------------------------------------------------------------
+    # Stage 1.6: Constraints
+    # ------------------------------------------------------------------
+
+    def _build_constraints(self) -> Any:
+        """Construct system-level constraints."""
+        raise NotImplementedError(
+            "Stage 1.6: Constraint construction has not been implemented."
+        )
+
+    # ------------------------------------------------------------------
+    # Stage 1.7: Global problem
+    # ------------------------------------------------------------------
+
+    def _assemble_global_problem(self) -> Any:
+        """Construct the solver-ready global numerical problem."""
+        raise NotImplementedError(
+            "Stage 1.7: Global problem assembly has not been implemented."
+        )

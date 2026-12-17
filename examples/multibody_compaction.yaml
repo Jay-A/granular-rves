@@ -1,0 +1,131 @@
+name: multibody_compaction
+
+units:
+  length: mm
+  stress: MPa
+  force: N
+
+analysis:
+  type: steady
+
+bodies:
+  displacement_driver:
+    type: rigid
+    geometry:
+      type: box
+      parameters:
+        x0: [-5.0, -5.0, 2.0]
+        x1: [5.0, 5.0, 4.0]
+
+  upper_platen:
+    type: deformable
+    geometry:
+      type: cylinder
+      parameters:
+        x0: [0.0, 0.0, 1.25]
+        x1: [0.0, 0.0, 1.5]
+        radius: 1.0
+    discretization:
+      type: finite_element
+      parameters:
+        size: 0.1
+        order: 1
+    material:
+      type: linear_elastic
+      parameters:
+        youngs_modulus: 2500000.0
+        poisson_ratio: 0.38
+
+  specimen:
+    type: deformable
+    geometry:
+      type: cylinder
+      parameters:
+        x0: [0.0, 0.0, 0.25]
+        x1: [0.0, 0.0, 1.25]
+        radius: 0.5
+    discretization:
+      type: finite_element
+      parameters:
+        size: 0.1
+        order: 1
+    material:
+      type: neohookean
+      parameters:
+        youngs_modulus: 65000.0
+        poisson_ratio: 0.17
+
+  lower_platen:
+    type: deformable
+    geometry:
+      type: cylinder
+      parameters:
+        x0: [0.0, 0.0, 0.0]
+        x1: [0.0, 0.0, 0.25]
+        radius: 1.0
+    discretization:
+      type: finite_element
+      parameters:
+        size: 0.1
+        order: 1
+    material:
+      type: linear_elastic
+      parameters:
+        youngs_modulus: 2500000.0
+        poisson_ratio: 0.38
+
+mechanics:
+  kinematics:
+    small_strain: {}
+  balance:
+    momentum: {}
+
+boundary_conditions:
+  - body: specimen
+    region: bottom
+    type: displacement
+    parameters:
+      component: z
+      value: 0.0
+
+  - body: specimen
+    region: top
+    type: displacement
+    parameters:
+      component: z
+      value: null
+
+constraints:
+  reference_body: specimen
+  reference_region: bottom
+  rigid_body:
+    translation:
+      x: mean_zero
+      y: mean_zero
+    rotation:
+      z: mean_zero
+
+loading:
+  type: displacement
+  body: specimen
+  region: top
+  component: z
+  value: -0.05
+
+output:
+  directory: output/multibody_compaction
+  paraview:
+    enabled: true
+    fields:
+      - displacement
+      - infinitesimal_strain
+      - cauchy_stress
+      - von_mises_stress
+  reaction_history: true
+  reactions:
+    - name: top_force
+      participant: specimen.top
+      component: z
+    - name: bottom_force
+      participant: specimen.bottom
+      component: z

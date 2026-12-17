@@ -52,7 +52,7 @@ class StageResult:
     def can_proceed(self) -> bool:
         """Whether the simulation may advance to the next stage."""
         return (
-            self.status in (StageStatus.COMPLETED, StageStatus.SKIPPED)
+            self.status is StageStatus.COMPLETED
             and self.disposition is StageDisposition.CONTINUE
         )
 
