@@ -16,6 +16,10 @@ from granular_rves.runtime.formulation import (
     FormulationRegistry,
     create_formulation_registry,
 )
+from granular_rves.runtime.contact import (
+    ContactRegistry,
+    create_contact_registry,
+)
 from granular_rves.runtime.loading import (
     ResolvedLoading,
     resolve_loading,
@@ -49,6 +53,7 @@ class ProblemBuilderStage(SimulationStage):
         self.formulation_registry: FormulationRegistry | None = None
         self.boundary_condition_registry: BoundaryConditionRegistry | None = None
         self.loading: ResolvedLoading | None = None
+        self.contact_registry: ContactRegistry | None = None
         self._stage_status: dict[str, str] = {}
 
     def execute(self) -> StageResult:
@@ -66,11 +71,10 @@ class ProblemBuilderStage(SimulationStage):
             self._configure_loading,
         )
 
-        # Future Stage 1 construction sequence:
-        # self._run_substage(
-        #     "1.5 Build Contact Interactions",
-        #     self._build_contact_interactions,
-        # )
+        self._run_substage(
+            "1.5 Build Contact Interactions",
+            self._build_contact_interactions,
+        )
         # self._run_substage(
         #     "1.6 Build Constraints",
         #     self._build_constraints,
@@ -83,8 +87,8 @@ class ProblemBuilderStage(SimulationStage):
         return StageResult(
             stage=self.name,
             status=StageStatus.COMPLETED,
-            data=self.loading,
-            message="Stage 1.4: Loading configured.",
+            data=self.contact_registry,
+            message="Stage 1.5: Contact interactions configured.",
         )
 
     def _run_substage(self, name: str, operation: Any) -> Any:
@@ -216,11 +220,34 @@ class ProblemBuilderStage(SimulationStage):
     # Stage 1.5: Interactions
     # ------------------------------------------------------------------
 
-    def _build_contact_interactions(self) -> Any:
-        """Construct contact and other body interactions."""
-        raise NotImplementedError(
-            "Stage 1.5: Interaction construction has not been implemented."
+    def _build_contact_interactions(self) -> ContactRegistry:
+        """Resolve contact pairs and construct their contact laws."""
+        if self.body_registry is None:
+            raise RuntimeError("Bodies must be built before contact interactions.")
+
+        self.contact_registry = create_contact_registry(
+            definition=self.problem.contact,
+            body_registry=self.body_registry,
         )
+
+        if not self.contact_registry:
+            self.report("    - No contact interactions configured")
+            return self.contact_registry
+
+        for index, pair in enumerate(self.contact_registry, start=1):
+            participants = []
+            for boundary in pair.participants:
+                target = boundary.body.name
+                if boundary.region_name is not None:
+                    target = f"{target}.{boundary.region_name}"
+                participants.append(target)
+
+            self.report(
+                f"    - Pair {index}: {participants[0]} <-> {participants[1]} "
+                f"({type(pair.law).__name__})"
+            )
+
+        return self.contact_registry
 
     # ------------------------------------------------------------------
     # Stage 1.6: Constraints

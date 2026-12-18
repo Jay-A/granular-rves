@@ -137,3 +137,29 @@ output:
     - name: bottom_force
       participant: specimen.bottom
       component: z
+
+contact:
+  pairs:
+    - participants:
+        - displacement_driver
+        - upper_platen.top
+      law:
+        type: rough
+        penalty_stiffness: 65000.0
+        tangential_penalty_stiffness: 65000.0
+
+    - participants:
+        - upper_platen.bottom
+        - specimen.top
+      law:
+        type: rough
+        penalty_stiffness: 65000.0
+        tangential_penalty_stiffness: 65000.0
+
+    - participants:
+        - specimen.bottom
+        - lower_platen.top
+      law:
+        type: rough
+        penalty_stiffness: 65000.0
+        tangential_penalty_stiffness: 65000.0
