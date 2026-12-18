@@ -144,23 +144,27 @@ class SolverDefinition:
 
 @dataclass(frozen=True)
 class BoundaryConditionDefinition:
-    """One condition applied to a named region of a body."""
+    """Definition of a condition on a body's exterior boundary or named region."""
 
     body: str
-    region: str
+    region: str | None
     type: str
     parameters: Mapping[str, Any]
 
     def __post_init__(self) -> None:
-        for field_name in ("body", "region"):
-            value = getattr(self, field_name)
-            if not isinstance(value, str):
+        if not isinstance(self.body, str):
+            raise TypeError("boundary condition body must be a string.")
+        if not self.body.strip():
+            raise ValueError("boundary condition body must not be empty.")
+
+        if self.region is not None:
+            if not isinstance(self.region, str):
                 raise TypeError(
-                    f"boundary condition {field_name} must be a string."
+                    "boundary condition region must be a string or None."
                 )
-            if not value.strip():
+            if not self.region.strip():
                 raise ValueError(
-                    f"boundary condition {field_name} must not be empty."
+                    "boundary condition region must not be empty."
                 )
 
         _validate_typed_parameters(

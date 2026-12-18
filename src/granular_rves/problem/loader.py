@@ -258,12 +258,20 @@ def _validate_boundary_references(
 ) -> None:
     """Validate body/region references and contact drivers."""
     for index, condition in enumerate(boundary_conditions):
-        _validate_body_region_reference(
-            condition.body,
-            condition.region,
-            bodies,
-            f"boundary_conditions[{index}]",
-        )
+        label = f"boundary_conditions[{index}]"
+
+        if condition.body not in bodies:
+            raise ValueError(
+                f"{label} body {condition.body!r} is not declared."
+            )
+
+        if condition.region is not None:
+            _validate_body_region_reference(
+                condition.body,
+                condition.region,
+                bodies,
+                label,
+            )
 
     if constraints.reference_body is not None:
         _validate_body_region_reference(
@@ -282,16 +290,15 @@ def _validate_boundary_references(
         )
 
     if loading.driver is not None:
-        contact_participants = {
-            participant
-            for pair in contact.pairs
-            for participant in pair.participants
-        } if contact is not None else set()
-
-        if loading.driver not in contact_participants:
+        if loading.driver not in bodies:
             raise ValueError(
-                f"loading.driver {loading.driver!r} is not declared "
-                "in any contact pair."
+                f"loading.driver body {loading.driver!r} is not declared."
+            )
+
+        if bodies[loading.driver].type != "rigid":
+            raise ValueError(
+                f"loading.driver {loading.driver!r} must reference "
+                "a rigid body."
             )
 
 
@@ -649,7 +656,7 @@ def _build_contact(
 def _build_boundary_conditions(
     data: Any,
 ) -> tuple[BoundaryConditionDefinition, ...]:
-    """Construct independent body/region boundary-condition records."""
+    """Construct independent body-boundary condition records."""
     if data is None:
         return ()
 
@@ -666,21 +673,27 @@ def _build_boundary_conditions(
 
         try:
             body = condition_data["body"]
-            region = condition_data["region"]
             condition_type = condition_data["type"]
         except KeyError as exc:
             raise ValueError(
                 f"Missing required field {exc.args[0]!r} in {label}."
             ) from exc
 
+        region = condition_data.get("region")
+
         for field_name, value in (
             ("body", body),
-            ("region", region),
             ("type", condition_type),
         ):
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(
                     f"{label}.{field_name} must be a non-empty string."
+                )
+
+        if region is not None:
+            if not isinstance(region, str) or not region.strip():
+                raise ValueError(
+                    f"{label}.region must be a non-empty string when specified."
                 )
 
         parameters = condition_data.get("parameters", {})
@@ -714,7 +727,6 @@ def _build_boundary_conditions(
         )
 
     return tuple(conditions)
-
 
 
 def _build_loading(

@@ -8,9 +8,17 @@ from granular_rves.runtime.body import (
     BodyRegistry,
     create_body_registry,
 )
+from granular_rves.runtime.boundary import (
+    BoundaryConditionRegistry,
+    create_boundary_condition_registry,
+)
 from granular_rves.runtime.formulation import (
     FormulationRegistry,
     create_formulation_registry,
+)
+from granular_rves.runtime.loading import (
+    ResolvedLoading,
+    resolve_loading,
 )
 from granular_rves.runtime.simulation_stages.base import (
     SimulationStage,
@@ -39,26 +47,26 @@ class ProblemBuilderStage(SimulationStage):
         self.comm = comm
         self.body_registry: BodyRegistry | None = None
         self.formulation_registry: FormulationRegistry | None = None
+        self.boundary_condition_registry: BoundaryConditionRegistry | None = None
+        self.loading: ResolvedLoading | None = None
         self._stage_status: dict[str, str] = {}
 
     def execute(self) -> StageResult:
         """Execute the Stage 1 construction sequence."""
-
         self.report("Stage 1: Building simulation problem")
 
         self._run_substage("1.1 Bodies", self._build_bodies)
         self._run_substage("1.2 Formulations", self._build_formulations)
+        self._run_substage(
+            "1.3 Resolve Boundary Conditions",
+            self._resolve_boundary_conditions,
+        )
+        self._run_substage(
+            "1.4 Configure Loading",
+            self._configure_loading,
+        )
 
         # Future Stage 1 construction sequence:
-        #
-        # self._run_substage(
-        #     "1.3 Resolve Boundary Conditions",
-        #     self._resolve_boundary_conditions,
-        # )
-        # self._run_substage(
-        #     "1.4 Configure Loading",
-        #     self._configure_loading,
-        # )
         # self._run_substage(
         #     "1.5 Build Contact Interactions",
         #     self._build_contact_interactions,
@@ -75,13 +83,12 @@ class ProblemBuilderStage(SimulationStage):
         return StageResult(
             stage=self.name,
             status=StageStatus.COMPLETED,
-            data=self.formulation_registry,
-            message="Stage 1.2: Body and formulation construction completed.",
+            data=self.loading,
+            message="Stage 1.4: Loading configured.",
         )
 
     def _run_substage(self, name: str, operation: Any) -> Any:
         """Execute and report one construction substage."""
-
         self.report(f"  {name}")
         result = operation()
         self._stage_status[name] = "complete"
@@ -93,7 +100,6 @@ class ProblemBuilderStage(SimulationStage):
 
     def _build_bodies(self) -> BodyRegistry:
         """Construct bodies and their body-owned discretizations."""
-
         self.body_registry = create_body_registry(
             self.problem.bodies,
             comm=self.comm,
@@ -137,6 +143,7 @@ class ProblemBuilderStage(SimulationStage):
                     f"{formulation.kinematics_type.value}, "
                     f"{type(formulation.material).__name__}"
                 )
+
             self.report(f"    - {formulation.body.name}: {status}")
 
         return self.formulation_registry
@@ -145,21 +152,65 @@ class ProblemBuilderStage(SimulationStage):
     # Stage 1.3: Boundary conditions
     # ------------------------------------------------------------------
 
-    def _resolve_boundary_conditions(self) -> Any:
-        """Resolve boundary-condition definitions against body regions."""
-        raise NotImplementedError(
-            "Stage 1.3: Boundary-condition resolution has not been implemented."
+    def _resolve_boundary_conditions(self) -> BoundaryConditionRegistry:
+        """Resolve boundary-condition definitions against registered bodies."""
+        if self.body_registry is None:
+            raise RuntimeError(
+                "Bodies must be built before boundary conditions."
+            )
+
+        self.boundary_condition_registry = (
+            create_boundary_condition_registry(
+                self.problem.boundary_conditions,
+                self.body_registry,
+            )
         )
+
+        for condition in self.boundary_condition_registry:
+            boundary = condition.boundary
+            target = boundary.body.name
+
+            if boundary.region_name is not None:
+                target = f"{target}.{boundary.region_name}"
+
+            self.report(
+                f"    - {condition.definition.type}: {target}"
+            )
+
+        return self.boundary_condition_registry
 
     # ------------------------------------------------------------------
     # Stage 1.4: Loading
     # ------------------------------------------------------------------
 
-    def _configure_loading(self) -> Any:
-        """Configure external loading and prescribed actions."""
-        raise NotImplementedError(
-            "Stage 1.4: Loading configuration has not been implemented."
+    def _configure_loading(self) -> ResolvedLoading | None:
+        """Resolve loading targets against registered bodies."""
+        if self.body_registry is None:
+            raise RuntimeError("Bodies must be built before loading.")
+
+        self.loading = resolve_loading(
+            definition=self.problem.loading,
+            body_registry=self.body_registry,
         )
+
+        if self.loading is None:
+            self.report("    - No loading configured")
+            return None
+
+        definition = self.loading.definition
+        target = self.loading.body.name
+
+        if self.loading.boundary is not None:
+            region = self.loading.boundary.region_name
+            if region is not None:
+                target = f"{target}.{region}"
+
+        self.report(
+            f"    - {definition.type}: {target}, "
+            f"component {definition.component}, value {definition.value}"
+        )
+
+        return self.loading
 
     # ------------------------------------------------------------------
     # Stage 1.5: Interactions

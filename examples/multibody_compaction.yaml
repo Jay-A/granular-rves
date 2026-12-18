@@ -115,8 +115,7 @@ constraints:
 
 loading:
   type: displacement
-  body: specimen
-  region: top
+  driver: displacement_driver
   component: z
   value: -0.05
 
