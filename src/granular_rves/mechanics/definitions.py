@@ -23,14 +23,16 @@ def _validate_typed_parameters(
 
 @dataclass(frozen=True)
 class KinematicsDefinition:
-    """Declarative description of the kinematics model."""
+    """Declarative description of a body's continuum kinematics."""
 
     type: str
     parameters: Mapping[str, Any]
 
     def __post_init__(self) -> None:
         _validate_typed_parameters(
-            self.type, self.parameters, label="kinematics"
+            self.type,
+            self.parameters,
+            label="kinematics",
         )
 
 
@@ -43,29 +45,53 @@ class MaterialDefinition:
 
     def __post_init__(self) -> None:
         _validate_typed_parameters(
-            self.type, self.parameters, label="material"
+            self.type,
+            self.parameters,
+            label="material",
         )
+
+
+@dataclass(frozen=True)
+class BalanceLawDefinition:
+    """Declarative description of one problem-level balance law."""
+
+    formulation: str | None
+    parameters: Mapping[str, Any]
+
+    def __post_init__(self) -> None:
+        if self.formulation is not None:
+            if not isinstance(self.formulation, str):
+                raise TypeError("balance formulation must be a string or None.")
+            if not self.formulation.strip():
+                raise ValueError("balance formulation must not be empty.")
+
+        if not isinstance(self.parameters, Mapping):
+            raise TypeError("balance parameters must be a mapping.")
 
 
 @dataclass(frozen=True)
 class BalanceDefinition:
-    """Declarative description of the balance-law model."""
+    """Collection of problem-level balance laws."""
 
-    type: str
-    parameters: Mapping[str, Any]
+    laws: Mapping[str, BalanceLawDefinition]
 
     def __post_init__(self) -> None:
-        _validate_typed_parameters(
-            self.type, self.parameters, label="balance"
-        )
+        if not isinstance(self.laws, Mapping):
+            raise TypeError("balance.laws must be a mapping.")
+
+        for name, law in self.laws.items():
+            if not isinstance(name, str):
+                raise TypeError("Balance law names must be strings.")
+            if not name.strip():
+                raise ValueError("Balance law names must not be empty.")
+            if not isinstance(law, BalanceLawDefinition):
+                raise TypeError(
+                    f"Balance law '{name}' must be a BalanceLawDefinition."
+                )
 
 
 @dataclass(frozen=True)
 class MechanicsDefinition:
-    """Problem-level kinematics and balance-law definitions.
+    """Problem-level mechanics definitions."""
 
-    Constitutive material models belong to individual deformable bodies.
-    """
-
-    kinematics: KinematicsDefinition
     balance: BalanceDefinition

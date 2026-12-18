@@ -13,8 +13,11 @@ from granular_rves.runtime.body import (
     BodyMesh,
     BodyRegistry,
     _create_mesh_settings,
+    _create_lagrangian_discretization,
+    _create_body,
     create_body_registry,
 )
+from granular_rves.mechanics.definitions import KinematicsDefinition
 from granular_rves.problem.definition import (
     BodyDefinition,
     DiscretizationDefinition,
@@ -74,6 +77,10 @@ def lagrangian_definition():
         ),
         # BodyDefinition currently checks presence, not concrete material type.
         material=object(),
+        kinematics=KinematicsDefinition(
+            type="finite_strain",
+            parameters={},
+        ),
     )
 
 
@@ -348,6 +355,10 @@ def test_lagrangian_body_requires_discretization():
                     {"size": 0.25},
                 ),
                 material=object(),
+        kinematics=KinematicsDefinition(
+            type="finite_strain",
+            parameters={},
+        ),
             ),
             body_kinematic_type=BodyKinematicType.LAGRANGIAN,
             geometry=BodyGeometry(FakeGeometry()),
@@ -417,3 +428,109 @@ def test_mesh_settings_preserve_mesh_order():
 
     assert settings.characteristic_length == 0.25
     assert settings.order == 2
+
+def test_lagrangian_discretization_constructs_persistent_displacement(
+    lagrangian_definition,
+    fake_geometry,
+    fake_mesh_data,
+    monkeypatch,
+    mock_fem,
+):
+    comm = object()
+    calls = []
+
+    def fake_create_mesh(geometries, settings, comm=None):
+        calls.append((geometries, settings, comm))
+        return fake_mesh_data
+
+    monkeypatch.setattr(body_module, "create_mesh", fake_create_mesh)
+
+    discretization = _create_lagrangian_discretization(
+        lagrangian_definition,
+        fake_geometry,
+        comm,
+    )
+
+    assert calls[0][0] == [fake_geometry]
+    assert calls[0][1].characteristic_length == 0.25
+    assert calls[0][2] is comm
+
+    space = discretization.function_spaces["displacement"]
+    displacement = discretization.fields["displacement"]
+
+    assert space.mesh is fake_mesh_data.mesh
+    assert space.element == ("Lagrange", 1, (3,))
+    assert displacement.function_space is space
+    assert displacement.name == "displacement"
+    assert len(mock_fem) == 1
+
+
+def test_create_body_constructs_lagrangian_body(
+    lagrangian_definition,
+    fake_geometry,
+    fake_mesh_data,
+    monkeypatch,
+    mock_fem,
+):
+    monkeypatch.setattr(
+        body_module,
+        "create_geometry",
+        lambda definition: fake_geometry,
+    )
+    monkeypatch.setattr(
+        body_module,
+        "create_mesh",
+        lambda geometries, settings, comm=None: fake_mesh_data,
+    )
+
+    body = _create_body(
+        "specimen",
+        lagrangian_definition,
+        None,
+    )
+
+    assert body.name == "specimen"
+    assert body.body_kinematic_type is BodyKinematicType.LAGRANGIAN
+    assert body.geometry.geometry is fake_geometry
+    assert isinstance(body.discretization, BodyDiscretization)
+    assert body.discretization.mesh.mesh is fake_mesh_data.mesh
+    assert body.discretization.fields["displacement"].name == "displacement"
+
+
+def test_create_body_constructs_meshless_rigid_body(
+    rigid_definition,
+    fake_geometry,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        body_module,
+        "create_geometry",
+        lambda definition: fake_geometry,
+    )
+
+    body = _create_body("driver", rigid_definition, None)
+
+    assert body.body_kinematic_type is BodyKinematicType.RIGID
+    assert body.geometry.geometry is fake_geometry
+    assert body.discretization is None
+
+
+
+def test_body_registry_rejects_non_mapping():
+    with pytest.raises(TypeError, match="must be a mapping"):
+        BodyRegistry([])
+
+
+def test_body_registry_rejects_non_body_entry():
+    with pytest.raises(TypeError, match="must be a Body"):
+        BodyRegistry({"specimen": object()})
+
+
+def test_body_registry_rejects_mismatched_body_name(
+    rigid_definition,
+    mock_geometry_factory,
+):
+    body = _create_body("actual_name", rigid_definition, None)
+
+    with pytest.raises(ValueError, match="does not match"):
+        BodyRegistry({"different_name": body})

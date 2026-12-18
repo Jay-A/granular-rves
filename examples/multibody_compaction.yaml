@@ -30,8 +30,10 @@ bodies:
       parameters:
         size: 0.1
         order: 1
+    kinematics:
+      type: finite_strain
     material:
-      type: linear_elastic
+      type: neo_hookean
       parameters:
         youngs_modulus: 2500000.0
         poisson_ratio: 0.38
@@ -49,11 +51,14 @@ bodies:
       parameters:
         size: 0.1
         order: 1
+    kinematics:
+      type: finite_strain
     material:
-      type: neohookean
+      type: mooney_rivlin
       parameters:
-        youngs_modulus: 65000.0
-        poisson_ratio: 0.17
+        c10: 6944.444444444445
+        c01: 6944.444444444445
+        bulk_modulus: 32828.28282828283
 
   lower_platen:
     type: deformable
@@ -68,6 +73,8 @@ bodies:
       parameters:
         size: 0.1
         order: 1
+    kinematics:
+      type: small_strain
     material:
       type: linear_elastic
       parameters:
@@ -75,10 +82,11 @@ bodies:
         poisson_ratio: 0.38
 
 mechanics:
-  kinematics:
-    small_strain: {}
   balance:
-    momentum: {}
+    mass: {}
+    momentum: quasi_static
+    energy: {}
+    species: {}
 
 boundary_conditions:
   - body: specimen
@@ -126,6 +134,7 @@ output:
     - name: top_force
       participant: specimen.top
       component: z
+
     - name: bottom_force
       participant: specimen.bottom
       component: z

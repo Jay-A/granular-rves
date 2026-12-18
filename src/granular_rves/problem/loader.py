@@ -20,6 +20,7 @@ import yaml
 from granular_rves.mechanics.rigid_body import RigidBodyConstraintMode
 from granular_rves.mechanics.definitions import (
     BalanceDefinition,
+    BalanceLawDefinition,
     KinematicsDefinition,
     MechanicsDefinition,
     MaterialDefinition,
@@ -785,41 +786,63 @@ def _build_loading(
 
 
 
-def _build_mechanics(
-    data: dict[str, Any],
-) -> MechanicsDefinition:
+def _build_mechanics(data: dict[str, Any]) -> MechanicsDefinition:
     """Construct the problem-level mechanics definition."""
     if not isinstance(data, dict):
         raise ValueError("mechanics must be a YAML mapping.")
 
-    try:
-        kinematics_data = data["kinematics"]
-        balance_data = data["balance"]
-    except KeyError as exc:
-        raise ValueError(
-            f"Missing required mechanics section: {exc.args[0]!r}."
-        ) from exc
+    if "balance" not in data:
+        raise ValueError("Missing required mechanics section: 'balance'.")
 
-    kinematics_type, kinematics_parameters = _single_model(
-        kinematics_data,
-        "mechanics.kinematics",
-    )
-    balance_type, balance_parameters = _single_model(
-        balance_data,
-        "mechanics.balance",
-    )
+    balance_data = data["balance"]
+    if not isinstance(balance_data, dict):
+        raise ValueError("mechanics.balance must be a YAML mapping.")
+
+    if not balance_data:
+        raise ValueError("mechanics.balance must declare at least one balance law.")
+
+    laws = {}
+    for law_name, law_data in balance_data.items():
+        if not isinstance(law_name, str) or not law_name.strip():
+            raise ValueError("Balance law names must be non-empty strings.")
+
+        if law_data is None:
+            law_data = {}
+
+        if isinstance(law_data, str):
+            formulation = law_data
+            parameters = {}
+        elif isinstance(law_data, dict):
+            formulation = law_data.get("formulation")
+            parameters = law_data.get("parameters", {})
+
+            unknown_keys = set(law_data) - {"formulation", "parameters"}
+            if unknown_keys:
+                unknown = ", ".join(sorted(unknown_keys))
+                raise ValueError(
+                    f"Unknown configuration keys for "
+                    f"mechanics.balance.{law_name}: {unknown}."
+                )
+        else:
+            raise ValueError(
+                f"Configuration for mechanics.balance.{law_name} "
+                "must be a string or YAML mapping."
+            )
+
+        if not isinstance(parameters, dict):
+            raise ValueError(
+                f"Parameters for mechanics.balance.{law_name} "
+                "must be a YAML mapping."
+            )
+
+        laws[law_name] = BalanceLawDefinition(
+            formulation=formulation,
+            parameters=parameters,
+        )
 
     return MechanicsDefinition(
-        kinematics=KinematicsDefinition(
-            type=kinematics_type,
-            parameters=kinematics_parameters,
-        ),
-        balance=BalanceDefinition(
-            type=balance_type,
-            parameters=balance_parameters,
-        ),
+        balance=BalanceDefinition(laws=laws),
     )
-
 
 def _single_model(
     data: Any,
@@ -944,32 +967,43 @@ def _build_body(data: Any, body_name: str) -> BodyDefinition:
 
     body_type = data.get("type")
     if not isinstance(body_type, str) or not body_type.strip():
-        raise ValueError(f"bodies.{body_name}.type must be a non-empty string.")
-
+        raise ValueError(
+            f"bodies.{body_name}.type must be a non-empty string."
+        )
     if "geometry" not in data:
-        raise ValueError(f"Missing required field: bodies.{body_name}.geometry.")
+        raise ValueError(
+            f"Missing required field: bodies.{body_name}.geometry."
+        )
 
     geometry = _build_geometry(data["geometry"])
 
     discretization = (
         _build_discretization(data["discretization"])
-        if "discretization" in data
-        else None
+        if "discretization" in data else None
     )
     material = (
         _build_material(data["material"])
-        if "material" in data
-        else None
+        if "material" in data else None
     )
+
+    kinematics = None
+    if "kinematics" in data:
+        kinematics_type, kinematics_parameters = _typed_component_data(
+            data["kinematics"],
+            f"bodies.{body_name}.kinematics",
+        )
+        kinematics = KinematicsDefinition(
+            type=kinematics_type,
+            parameters=kinematics_parameters,
+        )
+
     motion = (
         _build_motion(data["motion"])
-        if "motion" in data
-        else None
+        if "motion" in data else None
     )
     mass_properties = (
         _build_mass_properties(data["mass_properties"])
-        if "mass_properties" in data
-        else None
+        if "mass_properties" in data else None
     )
 
     return BodyDefinition(
@@ -977,10 +1011,10 @@ def _build_body(data: Any, body_name: str) -> BodyDefinition:
         geometry=geometry,
         discretization=discretization,
         material=material,
+        kinematics=kinematics,
         motion=motion,
         mass_properties=mass_properties,
     )
-
 
 def _build_geometry(
     data: dict[str, Any],

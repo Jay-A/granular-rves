@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from granular_rves.mechanics.constitutive.base import ConstitutiveModel
+from granular_rves.mechanics.constitutive.base import SmallStrainElasticMaterial
 from granular_rves.mechanics.elasticity import (
     isotropic_linear_elastic_stress,
     lame_first_parameter_from_youngs_modulus,
@@ -10,7 +10,7 @@ from granular_rves.mechanics.elasticity import (
 )
 
 
-class LinearElastic(ConstitutiveModel):
+class LinearElastic(SmallStrainElasticMaterial):
     r"""Isotropic linear-elastic constitutive model.
 
     The model relates the infinitesimal strain tensor to the Cauchy

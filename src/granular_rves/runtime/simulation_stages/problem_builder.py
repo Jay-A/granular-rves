@@ -8,6 +8,10 @@ from granular_rves.runtime.body import (
     BodyRegistry,
     create_body_registry,
 )
+from granular_rves.runtime.formulation import (
+    FormulationRegistry,
+    create_formulation_registry,
+)
 from granular_rves.runtime.simulation_stages.base import (
     SimulationStage,
     StageResult,
@@ -34,6 +38,7 @@ class ProblemBuilderStage(SimulationStage):
         self.problem = problem
         self.comm = comm
         self.body_registry: BodyRegistry | None = None
+        self.formulation_registry: FormulationRegistry | None = None
         self._stage_status: dict[str, str] = {}
 
     def execute(self) -> StageResult:
@@ -42,13 +47,10 @@ class ProblemBuilderStage(SimulationStage):
         self.report("Stage 1: Building simulation problem")
 
         self._run_substage("1.1 Bodies", self._build_bodies)
+        self._run_substage("1.2 Formulations", self._build_formulations)
 
         # Future Stage 1 construction sequence:
         #
-        # self._run_substage(
-        #     "1.2 Formulations",
-        #     self._build_formulations,
-        # )
         # self._run_substage(
         #     "1.3 Resolve Boundary Conditions",
         #     self._resolve_boundary_conditions,
@@ -73,8 +75,8 @@ class ProblemBuilderStage(SimulationStage):
         return StageResult(
             stage=self.name,
             status=StageStatus.COMPLETED,
-            data=self.body_registry,
-            message="Stage 1.1: Body construction completed.",
+            data=self.formulation_registry,
+            message="Stage 1.2: Body and formulation construction completed.",
         )
 
     def _run_substage(self, name: str, operation: Any) -> Any:
@@ -118,11 +120,26 @@ class ProblemBuilderStage(SimulationStage):
     # Stage 1.2: Formulations
     # ------------------------------------------------------------------
 
-    def _build_formulations(self) -> Any:
-        """Construct body physics and formulations."""
-        raise NotImplementedError(
-            "Stage 1.2: Formulation construction has not been implemented."
+    def _build_formulations(self) -> FormulationRegistry:
+        """Construct constitutive formulations for registered bodies."""
+        if self.body_registry is None:
+            raise RuntimeError("Bodies must be built before formulations.")
+
+        self.formulation_registry = create_formulation_registry(
+            self.body_registry
         )
+
+        for formulation in self.formulation_registry:
+            if formulation.material is None:
+                status = "rigid formulation"
+            else:
+                status = (
+                    f"{formulation.kinematics_type.value}, "
+                    f"{type(formulation.material).__name__}"
+                )
+            self.report(f"    - {formulation.body.name}: {status}")
+
+        return self.formulation_registry
 
     # ------------------------------------------------------------------
     # Stage 1.3: Boundary conditions

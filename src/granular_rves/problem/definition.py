@@ -83,6 +83,7 @@ class BodyDefinition:
     geometry: GeometryDefinition
     discretization: DiscretizationDefinition | None = None
     material: MaterialDefinition | None = None
+    kinematics: KinematicsDefinition | None = None
     motion: MotionDefinition | None = None
     mass_properties: MassPropertiesDefinition | None = None
 
@@ -91,7 +92,6 @@ class BodyDefinition:
             raise ValueError(
                 "body.type must be either 'deformable' or 'rigid'."
             )
-
         if not isinstance(self.geometry, GeometryDefinition):
             raise TypeError("body.geometry must be a GeometryDefinition.")
 
@@ -102,10 +102,22 @@ class BodyDefinition:
                 )
             if self.material is None:
                 raise ValueError("A deformable body requires a material.")
+            if self.kinematics is None:
+                raise ValueError(
+                    "A deformable body requires a kinematics definition."
+                )
+            if not isinstance(self.kinematics, KinematicsDefinition):
+                raise TypeError(
+                    "body.kinematics must be a KinematicsDefinition."
+                )
 
-        if self.type == "rigid" and self.material is not None:
-            raise ValueError("A rigid body cannot define a material.")
-
+        if self.type == "rigid":
+            if self.material is not None:
+                raise ValueError("A rigid body cannot define a material.")
+            if self.kinematics is not None:
+                raise ValueError(
+                    "A rigid body cannot define continuum kinematics."
+                )
 
 @dataclass(frozen=True)
 class NonlinearSolverDefinition:
